@@ -1,0 +1,124 @@
+{
+  "id": "example-linear-algebra",
+  "name": "Linear Algebra (example)",
+  "short": "LA",
+  "color": "#ff0000",
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "1. Vectors and linear combinations",
+      "pages": 22,
+      "exercises": [
+        { "id": "ch1-1", "label": "1.1", "estimate": { "difficulty": 1, "computation": 2 } },
+        { "id": "ch1-2", "label": "1.2", "estimate": { "difficulty": 3, "computation": 2 } },
+        { "id": "ch1-3", "label": "1.3", "estimate": { "difficulty": 4, "computation": 4 } },
+        { "id": "ch1-4", "label": "1.4", "estimate": { "difficulty": 3, "computation": 5 } },
+        { "id": "ch1-5", "label": "1.5", "estimate": { "difficulty": 4, "computation": 4 } },
+        { "id": "ch1-6", "label": "1.6", "estimate": { "difficulty": 5, "computation": 2 } },
+        { "id": "ch1-7", "label": "1.7", "estimate": { "difficulty": 7, "computation": 8 } },
+        { "id": "ch1-8", "label": "1.8", "estimate": { "difficulty": 7, "computation": 3 } }
+      ]
+    },
+    {
+      "id": "ch2",
+      "title": "2. Systems of linear equations",
+      "pages": 31,
+      "exercises": [
+        { "id": "ch2-1", "label": "2.1", "estimate": { "difficulty": 2, "computation": 9 } },
+        { "id": "ch2-2", "label": "2.2", "estimate": { "difficulty": 3, "computation": 4 } },
+        { "id": "ch2-3", "label": "2.3", "estimate": { "difficulty": 5, "computation": 1 } },
+        { "id": "ch2-4", "label": "2.4", "estimate": { "difficulty": 5, "computation": 3 } },
+        { "id": "ch2-5", "label": "2.5", "estimate": { "difficulty": 3, "computation": 2 } },
+        { "id": "ch2-6", "label": "2.6", "estimate": { "difficulty": 4, "computation": 8 } },
+        { "id": "ch2-7", "label": "2.7", "estimate": { "difficulty": 4, "computation": 6 } },
+        { "id": "ch2-8", "label": "2.8", "estimate": { "difficulty": 6, "computation": 4 } },
+        { "id": "ch2-9", "label": "2.9", "estimate": { "difficulty": 7, "computation": 2 } },
+        { "id": "ch2-10", "label": "2.10", "estimate": { "difficulty": 6, "computation": 3 } },
+        { "id": "ch2-11", "label": "2.11", "estimate": { "difficulty": 8, "computation": 4 } },
+        { "id": "ch2-12", "label": "2.12", "estimate": { "difficulty": 7, "computation": 6 } }
+      ]
+    },
+    {
+      "id": "ch3",
+      "title": "3. Matrices and inverses",
+      "pages": 27,
+      "exercises": [
+        { "id": "ch3-1", "label": "3.1", "estimate": { "difficulty": 2, "computation": 3 } },
+        { "id": "ch3-2", "label": "3.2", "estimate": { "difficulty": 4, "computation": 7 } },
+        { "id": "ch3-3", "label": "3.3", "estimate": { "difficulty": 3, "computation": 6 } },
+        { "id": "ch3-4", "label": "3.4", "estimate": { "difficulty": 4, "computation": 8 } },
+        { "id": "ch3-5", "label": "3.5", "estimate": { "difficulty": 5, "computation": 3 } },
+        { "id": "ch3-6", "label": "3.6", "estimate": { "difficulty": 7, "computation": 2 } },
+        { "id": "ch3-7", "label": "3.7", "estimate": { "difficulty": 6, "computation": 7 } },
+        { "id": "ch3-8", "label": "3.8", "estimate": { "difficulty": 6, "computation": 5 } },
+        { "id": "ch3-9", "label": "3.9", "estimate": { "difficulty": 6, "computation": 6 } },
+        { "id": "ch3-10", "label": "3.10", "estimate": { "difficulty": 9, "computation": 6 } }
+      ]
+    },
+    {
+      "id": "ch4",
+      "title": "4. Determinants",
+      "pages": 18,
+      "exercises": [
+        { "id": "ch4-1", "label": "4.1", "estimate": { "difficulty": 3, "computation": 4 } },
+        { "id": "ch4-2", "label": "4.2", "estimate": { "difficulty": 4, "computation": 6 } },
+        { "id": "ch4-3", "label": "4.3", "estimate": { "difficulty": 4, "computation": 5 } },
+        { "id": "ch4-4", "label": "4.4", "estimate": { "difficulty": 6, "computation": 9 } },
+        { "id": "ch4-5", "label": "4.5", "estimate": { "difficulty": 6, "computation": 6 } },
+        { "id": "ch4-6", "label": "4.6", "estimate": { "difficulty": 6, "computation": 7 } },
+        { "id": "ch4-7", "label": "4.7", "estimate": { "difficulty": 8, "computation": 9 } }
+      ]
+    },
+    {
+      "id": "ch5",
+      "title": "5. Vector spaces and subspaces",
+      "pages": 34,
+      "exercises": [
+        { "id": "ch5-1", "label": "5.1", "estimate": { "difficulty": 3, "computation": 3 } },
+        { "id": "ch5-2", "label": "5.2", "estimate": { "difficulty": 2, "computation": 6 } },
+        { "id": "ch5-3", "label": "5.3", "estimate": { "difficulty": 2, "computation": 5 } },
+        { "id": "ch5-4", "label": "5.4", "estimate": { "difficulty": 3, "computation": 2 } },
+        { "id": "ch5-5", "label": "5.5", "estimate": { "difficulty": 3, "computation": 7 } },
+        { "id": "ch5-6", "label": "5.6", "estimate": { "difficulty": 4, "computation": 3 } },
+        { "id": "ch5-7", "label": "5.7", "estimate": { "difficulty": 5, "computation": 8 } },
+        { "id": "ch5-8", "label": "5.8", "estimate": { "difficulty": 5, "computation": 5 } },
+        { "id": "ch5-9", "label": "5.9", "estimate": { "difficulty": 7, "computation": 8 } },
+        { "id": "ch5-10", "label": "5.10", "estimate": { "difficulty": 8, "computation": 8 } },
+        { "id": "ch5-11", "label": "5.11", "estimate": { "difficulty": 7, "computation": 4 } }
+      ]
+    },
+    {
+      "id": "ch6",
+      "title": "6. Eigenvalues and eigenvectors",
+      "pages": 29,
+      "exercises": [
+        { "id": "ch6-1", "label": "6.1", "estimate": { "difficulty": 2, "computation": 8 } },
+        { "id": "ch6-2", "label": "6.2", "estimate": { "difficulty": 4, "computation": 2 } },
+        { "id": "ch6-3", "label": "6.3", "estimate": { "difficulty": 2, "computation": 3 } },
+        { "id": "ch6-4", "label": "6.4", "estimate": { "difficulty": 3, "computation": 5 } },
+        { "id": "ch6-5", "label": "6.5", "estimate": { "difficulty": 5, "computation": 3 } },
+        { "id": "ch6-6", "label": "6.6", "estimate": { "difficulty": 4, "computation": 4 } },
+        { "id": "ch6-7", "label": "6.7", "estimate": { "difficulty": 6, "computation": 6 } },
+        { "id": "ch6-8", "label": "6.8", "estimate": { "difficulty": 8, "computation": 7 } },
+        { "id": "ch6-9", "label": "6.9", "estimate": { "difficulty": 7, "computation": 6 } },
+        { "id": "ch6-10", "label": "6.10", "estimate": { "difficulty": 9, "computation": 1 } }
+      ]
+    },
+    {
+      "id": "ch7",
+      "title": "7. Orthogonality and least squares",
+      "pages": 25,
+      "exercises": [
+        { "id": "ch7-1", "label": "7.1", "estimate": { "difficulty": 3, "computation": 7 } },
+        { "id": "ch7-2", "label": "7.2", "estimate": { "difficulty": 4, "computation": 7 } },
+        { "id": "ch7-3", "label": "7.3", "estimate": { "difficulty": 3, "computation": 4 } },
+        { "id": "ch7-4", "label": "7.4", "estimate": { "difficulty": 3, "computation": 6 } },
+        { "id": "ch7-5", "label": "7.5", "estimate": { "difficulty": 4, "computation": 2 } },
+        { "id": "ch7-6", "label": "7.6", "estimate": { "difficulty": 5, "computation": 2 } },
+        { "id": "ch7-7", "label": "7.7", "estimate": { "difficulty": 6, "computation": 1 } },
+        { "id": "ch7-8", "label": "7.8", "estimate": { "difficulty": 6, "computation": 2 } },
+        { "id": "ch7-9", "label": "7.9", "estimate": { "difficulty": 7, "computation": 4 } }
+      ]
+    }
+  ]
+}
