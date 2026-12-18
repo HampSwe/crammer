@@ -194,6 +194,12 @@ for an update, keep what is there and work in what is new.
 - Recorded minutes are in `data/state.json` under
   `courses.<id>.exercises.<exercise id>.done.minutes`. Use them when asked to
   revise the estimates of the remaining exercises.
+- The pages read are in `data/state.json` under
+  `courses.<id>.reading.<chapter id>`: a list of `{"date", "pages"}`, so many
+  pages more on that day; the pages read of the chapter are their sum. An
+  entry with `"earlier": true` was read before and only noted on that day: it
+  counts for the sum, not for the day. An entry without it is read on its
+  day, as all entries were before there was this mark.
 - Do not edit `data/state.json` while the page is open in a browser, and tell
   the student to reload the page after you changed a course. The page notices
   a course file that changed underneath it and reloads instead of overwriting.

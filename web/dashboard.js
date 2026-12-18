@@ -62,7 +62,7 @@ export function renderDashboard(root) {
         : h('span', { class: 'muted' }, 'not set — click its day in the calendar to add it')),
       // The days picked for this course that are still to come before the exam and are not blocked.
       h('td', {}, !exam ? h('span', { class: 'muted' }, '—')
-        : plan.days.length ? [daysLeft(plan), plan.days[0] !== today && h('div', { class: 'muted' }, `next ${D.short(plan.days[0])}`)]
+        : plan.days.length ? daysLeft(plan)
         : h('span', { class: plan.problem === 'no-days' ? 'problem' : 'muted' },
             'none left — go to the ', h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, 'course page'),
             ' and choose the days you want to study')),

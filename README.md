@@ -59,7 +59,9 @@ type in the chapters and exercises yourself; see *Courses* below.
 5. **Work through the day.** The dashboard shows which pages and which
    exercises are due today. Note how far you have read, tick an exercise when
    you have done it and say how it went. Later, you can also review the
-   exercises.
+   exercises. Under the pages read of a chapter, *done today* adds what you
+   read today; changing the number of pages read itself is for what you read
+   before, and does not count for today.
 
 If you get less done than planned, or more, the rest is divided over the
 remaining days again the next morning.

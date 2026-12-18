@@ -1,7 +1,7 @@
 import { h, select } from './dom.js';
 import { store, cstate, save, saveCourse, setArchived, textOn, unit } from './store.js';
 import * as D from './dates.js';
-import { computePlan, pagesRead, setPagesRead, blockedShare, reviewTarget, RATINGS } from './plan.js';
+import { computePlan, pagesRead, setPagesRead, correctPagesRead, readOn, unreadOn, blockedShare, reviewTarget, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
 import { meters, pagesText, chapterHref, materialHref, exerciseLabels, daysLeft, pagesHelp, decimalBox } from './widgets.js';
@@ -49,6 +49,7 @@ export function renderCourse(root, course) {
     plan = computePlan(course, cs, state, today);
     drawAside();
     drawProgress();
+    for (const ch of course.chapters) drawReadToday(ch);
     legend.hidden = !estimatesShown();
     for (const [id, el] of rowEls) {
       const { ex } = exercises.get(id);
@@ -222,14 +223,82 @@ export function renderCourse(root, course) {
 
   /** Refresh the figures of a chapter: pages left to read, exercises solved. */
   function updateChapter(ch) {
-    const { left, solved } = chapterEls.get(ch.id);
+    const { left, solved, pages, readAll } = chapterEls.get(ch.id);
     const unread = ch.pages - pagesRead(cs, ch);
+    pages.value = pagesRead(cs, ch);
+    readAll.classList.toggle('none', unread <= 0);
+    drawReadToday(ch);
     left.textContent = unread > 0 ? `${unread} left` : 'all read';
     left.className = unread > 0 ? 'muted' : 'met';
     const n = ch.exercises.filter(ex => cs.exercises[ex.id]?.done).length;
     solved.textContent = ch.exercises.length ? `${n} / ${ch.exercises.length} solved` : '';
     solved.className = n === ch.exercises.length ? 'met' : 'muted';
     drawMarkAll(ch);
+  }
+
+  // Under the pages read of a chapter: what was read today. The number in the line above is all
+  // that was read, and a change of it is not put down as read today, since it may have been read
+  // before; "done today" adds the number of this line to it as read today. The box starts with
+  // what the plan asks for in this chapter today, until something is typed in it.
+  function drawReadToday(ch) {
+    const { readToday: line } = chapterEls.get(ch.id) || {};
+    if (!line) return;
+    const what = unit(course), unread = ch.pages - pagesRead(cs, ch), did = readOn(cs, ch, today);
+    const before = line.querySelector('input');
+    const asked = plan.today.reading.find(s => s.chapter.id === ch.id);
+    const box = h('input', {
+      type: 'number', class: 'pages', min: 1, max: unread, 'aria-label': `${what === 'slides' ? 'Slides' : 'Pages'} read today`,
+      value: before?.dataset.typed ? before.value : asked ? asked.to - asked.from + 1 : '',
+      title: `How many ${what} of this chapter you read today${asked ? '. It starts with what the plan asks for today' : ''}`,
+      oninput: () => { box.dataset.typed = '1'; },
+      onkeydown: e => { if (e.key === 'Enter') add(); },
+    });
+    if (before?.dataset.typed) box.dataset.typed = '1';
+    const after = () => { changed(); updateChapter(ch); };
+    const add = () => {
+      const n = Math.round(+box.value);
+      if (!(n > 0)) return box.focus();
+      setPagesRead(cs, ch, pagesRead(cs, ch) + n, today);
+      delete box.dataset.typed;
+      after();
+    };
+    const undo = () => { unreadOn(cs, ch, today); after(); };
+    line.replaceChildren(...[
+      h('span', { class: 'read-all none', 'aria-hidden': 'true' }, 'read all'), // as wide as the button above: the boxes stand in one column
+      unread > 0 && h('label', {}, box, ' read today'),
+      unread > 0 && h('button', { title: `Add them to the ${what} read, as read today`, onclick: add }, 'done today'),
+      did > 0 && h('span', { class: 'muted note' }, `${did} recorded today `,
+        h('button', { class: 'link', title: `Take back the ${did} ${what} that were put down as read today`, onclick: undo }, 'undo')),
+    ].filter(Boolean));
+    line.hidden = unread <= 0 && did <= 0;
+  }
+
+  // "read all" asks when the rest of the chapter was read, since the page cannot tell: today, and
+  // it counts for today as "done today" does, or before, and it is only added to the pages read.
+  function askWhenRead(ch) {
+    const what = unit(course), unread = ch.pages - pagesRead(cs, ch);
+    const dialog = h('dialog', {});
+    const mark = set => () => {
+      set(cs, ch, ch.pages, today);
+      dialog.close();
+      changed();
+      updateChapter(ch);
+    };
+    dialog.append(h('div', { class: 'dialog-body' },
+      h('h2', {}, 'Did you read all this today, or before?'),
+      h('p', {}, `The ${unread === 1 ? `last ${what === 'slides' ? 'slide' : 'page'}` : `${unread} ${what} that are left`} of “${ch.title}” `,
+        `${unread === 1 ? 'is' : 'are'} marked as read.`),
+      h('ul', {},
+        h('li', {}, h('b', {}, 'Today'), `: they count as read today. They go towards what today asks for, and into the statistics of today.`),
+        h('li', {}, h('b', {}, 'Before'), `: they only count as read. What is left for the coming days gets smaller, `,
+          'and the statistics show nothing for them, since the page does not know on which day you read them.')),
+      h('p', { class: 'dialog-foot' },
+        h('button', { class: 'link', onclick: () => dialog.close() }, 'cancel'),
+        h('button', { onclick: mark(correctPagesRead) }, 'Before'),
+        h('button', { onclick: mark(setPagesRead) }, 'Today'))));
+    dialog.addEventListener('close', () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
   }
 
   // Under the exercises of a chapter: those that are not solved yet can be marked
@@ -269,23 +338,24 @@ export function renderCourse(root, course) {
   };
 
   const chapters = course.chapters.map(ch => {
-    chapterEls.set(ch.id, { left: h('span', {}), solved: h('span', {}), markAll: h('div', { class: 'mark-all' }) });
-    const { left, solved, markAll } = chapterEls.get(ch.id);
+    // The pages read in all, and a shortcut for the whole chapter that is there while something is unread.
+    // A change of the number does not say that it was read today: the line under it is for that. The shortcut asks.
+    const pages = h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch),
+      title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} you have read in all. A change here is not counted as read today: use the line below for that` });
+    const readAll = h('button', { class: 'link read-all', title: `Mark all ${ch.pages} ${unit(course)} of this chapter as read` }, 'read all');
+    chapterEls.set(ch.id, { left: h('span', {}), solved: h('span', {}), markAll: h('div', { class: 'mark-all' }),
+      pages, readAll, readToday: h('div', { class: 'reading read-today' }) });
+    const { left, solved, markAll, readToday } = chapterEls.get(ch.id);
     for (const ex of ch.exercises) rowEls.set(ex.id, row(ex));
     updateChapter(ch);
     const sheets = fileList(ch.sheets, 'files sheets', 'Sheet');
-    // The pages read, and a shortcut for the whole chapter that is there while something is unread.
-    const pages = h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch), title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} you have read` });
-    const readAll = h('button', { class: 'link read-all', title: `Mark all ${ch.pages} ${unit(course)} of this chapter as read` }, 'read all');
     const read = n => {
-      pages.value = setPagesRead(cs, ch, n, today);
-      readAll.classList.toggle('none', pagesRead(cs, ch) >= ch.pages);
+      correctPagesRead(cs, ch, n, today);
       changed();
       updateChapter(ch);
     };
     pages.onchange = () => read(pages.value);
-    readAll.onclick = () => read(ch.pages);
-    readAll.classList.toggle('none', pagesRead(cs, ch) >= ch.pages);
+    readAll.onclick = () => askWhenRead(ch);
     return h('section', { class: 'chapter' },
       h('h3', {}, chapterHref(course, ch)
         ? h('a', { href: chapterHref(course, ch), target: '_blank', rel: 'noopener', title: 'Open the material of this chapter' }, ch.title)
@@ -293,11 +363,13 @@ export function renderCourse(root, course) {
       fileList(ch.links, 'files', 'File'),
       ch.pages > 0 && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Read'),
-        h('div', { class: 'reading' },
-          readAll,
-          h('label', {}, pages, ` of ${ch.pages} ${unit(course)} read`),
-          left,
-          pagesHelp())),
+        h('div', {},
+          h('div', { class: 'reading' },
+            readAll,
+            h('label', {}, pages, ` of ${ch.pages} ${unit(course)} read`),
+            left,
+            pagesHelp()),
+          readToday)),
       (ch.exercises.length > 0 || sheets) && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Exercises', solved),
         h('div', { class: 'list' }, sheets, ch.exercises.map(ex => rowEls.get(ex.id)), markAll)),

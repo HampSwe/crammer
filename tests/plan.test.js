@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computePlan, setPagesRead, pagesRead, timeModel, activity, nextPages, blockedShare, reviewsNeeded } from '../web/plan.js';
+import { computePlan, setPagesRead, correctPagesRead, readOn, unreadOn, pagesRead, timeModel, activity, nextPages, blockedShare, reviewsNeeded } from '../web/plan.js';
 import { isoWeek, addDays, diffDays, weekday, range, duration } from '../web/dates.js';
 
 const TODAY = '2026-12-18'; // a Friday
@@ -133,6 +133,34 @@ test('problems are reported', () => {
   assert.equal(computePlan(course(), cstate(['2026-12-19']), state('2026-12-01'), TODAY).problem, 'no-exam');
   // Nothing left to do: no study days needed.
   assert.equal(computePlan(course(0, 0), cstate([]), state('2026-12-22'), TODAY).problem, null);
+});
+
+test('pages noted as read earlier count for the total, not for the day', () => {
+  const c = course(0, 100);
+  const ch = c.chapters[0];
+  const cs = cstate([TODAY, '2026-12-19']);
+  const st = state('2026-12-20');
+  assert.equal(computePlan(c, cs, st, TODAY).today.pagesQuota, 50);
+  // 20 pages were read before today: 80 are left for the two days, and none of them is done.
+  assert.equal(correctPagesRead(cs, ch, 20, TODAY), 20);
+  assert.deepEqual(cs.reading.ch1, [{ date: TODAY, pages: 20, earlier: true }]);
+  let t = computePlan(c, cs, st, TODAY).today;
+  assert.deepEqual([t.pagesDone, t.pagesQuota], [0, 40]);
+  assert.deepEqual(activity(c, cs), {});
+  // 10 read today: they count for today, and the target stays.
+  setPagesRead(cs, ch, pagesRead(cs, ch) + 10, TODAY);
+  t = computePlan(c, cs, st, TODAY).today;
+  assert.deepEqual([t.pagesDone, t.pagesQuota, readOn(cs, ch, TODAY), pagesRead(cs, ch)], [10, 40, 10, 30]);
+  assert.deepEqual(activity(c, cs), { [TODAY]: { pages: 10, exercises: 0, minutes: 0, reviews: 0 } });
+  // A lower total takes from what was noted as read earlier first, then from the days.
+  correctPagesRead(cs, ch, 25, TODAY);
+  assert.deepEqual(cs.reading.ch1, [{ date: TODAY, pages: 15, earlier: true }, { date: TODAY, pages: 10 }]);
+  correctPagesRead(cs, ch, 4, TODAY);
+  assert.deepEqual(cs.reading.ch1, [{ date: TODAY, pages: 4 }]);
+  correctPagesRead(cs, ch, 30, TODAY);
+  unreadOn(cs, ch, TODAY);
+  assert.deepEqual(cs.reading.ch1, [{ date: TODAY, pages: 26, earlier: true }]);
+  assert.equal(computePlan(c, cs, st, TODAY).today.pagesDone, 0);
 });
 
 test('reading log', () => {

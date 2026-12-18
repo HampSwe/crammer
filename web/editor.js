@@ -103,7 +103,7 @@ export function materialBox(course) {
       // On a line of its own: the folder is a long path, and after it the button would
       // land wherever the line happens to break.
       h('p', { class: 'upload' },
-        h('button', { disabled: busy, onclick: () => files.click() }, 'Upload .zip-file or other files'),
+        h('button', { class: 'main', disabled: busy, onclick: () => files.click() }, 'Upload .zip-file or other files'), // the one filled button
         h('button', { disabled: busy, title: 'A whole folder, with the folders inside it', onclick: () => folder.click() }, 'Upload folder'),
         files, folder),
       note && h('p', { class: isProblem ? 'problem' : 'muted' }, note),
@@ -119,7 +119,7 @@ export function gettingStarted(course, onEdit) {
     h('p', {}, 'This course is empty. There are two ways to fill it, and you can combine them.'),
     h('h3', {}, 'Hand over your course material'),
     h('p', {},
-      'Download what your course page offers. On Moodle, ', h('em', {}, 'Download course content'),
+      'Download what your course page offers. For instance, on Moodle, ', h('em', {}, 'Download course content'),
       ' in the course menu gives you everything as one .zip file. Zip files are unpacked for you.'),
     materialBox(course),
     h('p', {},

@@ -13,17 +13,58 @@ export function pagesRead(cs, ch) {
   return Math.max(0, Math.min(ch.pages, rawRead(cs, ch)));
 }
 
-/** Set the number of pages read in a chapter; the change is logged on `date`. */
+// The log of a chapter is a list of { date, pages }: so many pages more were read on that day.
+// An entry with `earlier: true` holds pages that were read before and only noted on that day:
+// it counts for the pages read, but not for that day (its target, the statistics).
+
+/** The pages of a chapter that were read on `date`. */
+export function readOn(cs, ch, date) {
+  return sum((cs.reading[ch.id] || []).filter(e => e.date === date && !e.earlier).map(e => e.pages));
+}
+
+/** Set the number of pages read in a chapter; the difference was read on `date`. */
 export function setPagesRead(cs, ch, total, date) {
   const target = Math.max(0, Math.min(ch.pages, Math.round(total) || 0));
   const delta = target - rawRead(cs, ch);
   if (!delta) return target;
   const log = cs.reading[ch.id] || [];
-  const entry = log.find(e => e.date === date);
+  const entry = log.find(e => e.date === date && !e.earlier);
   if (entry) entry.pages += delta;
   else log.push({ date, pages: delta });
   cs.reading[ch.id] = log.filter(e => e.pages !== 0);
   return target;
+}
+
+/**
+ * Set the number of pages read in a chapter without saying when the difference was read: it is
+ * noted on `date` as read earlier. A lower number takes from what was noted like that first,
+ * and only then from what was read on a day, the latest day first.
+ */
+export function correctPagesRead(cs, ch, total, date) {
+  const target = Math.max(0, Math.min(ch.pages, Math.round(total) || 0));
+  const delta = target - rawRead(cs, ch);
+  if (!delta) return target;
+  const log = cs.reading[ch.id] || [];
+  if (delta > 0) {
+    const entry = log.find(e => e.date === date && e.earlier);
+    if (entry) entry.pages += delta;
+    else log.push({ date, pages: delta, earlier: true });
+  } else {
+    const latestFirst = list => [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    let over = -delta;
+    for (const e of [...latestFirst(log.filter(e => e.earlier)), ...latestFirst(log.filter(e => !e.earlier))]) {
+      const take = Math.min(over, Math.max(0, e.pages));
+      e.pages -= take;
+      over -= take;
+    }
+  }
+  cs.reading[ch.id] = log.filter(e => e.pages !== 0);
+  return target;
+}
+
+/** Take back what was read in a chapter on `date`. */
+export function unreadOn(cs, ch, date) {
+  cs.reading[ch.id] = (cs.reading[ch.id] || []).filter(e => e.date !== date || e.earlier);
 }
 
 /**
@@ -196,7 +237,7 @@ export function computePlan(course, cs, state, today) {
   for (const ch of course.chapters) {
     pages += ch.pages;
     read += pagesRead(cs, ch);
-    readToday += sum((cs.reading[ch.id] || []).filter(e => e.date === today).map(e => e.pages));
+    readToday += readOn(cs, ch, today);
   }
   readToday = Math.max(0, readToday);
 
@@ -385,7 +426,7 @@ export function activity(course, cs) {
   const out = {};
   const at = date => out[date] ??= { pages: 0, exercises: 0, minutes: 0, reviews: 0 };
   for (const ch of course.chapters) {
-    for (const e of cs.reading[ch.id] || []) at(e.date).pages += e.pages;
+    for (const e of cs.reading[ch.id] || []) if (!e.earlier) at(e.date).pages += e.pages; // not what was read earlier
     for (const ex of ch.exercises) {
       const st = cs.exercises[ex.id];
       if (st?.done?.date) {

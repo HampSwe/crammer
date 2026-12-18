@@ -302,6 +302,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.25); }
 .sched-add { margin: 8px 0 12px; }
 .sched-dialog .note { margin-bottom: 3px; font-size: 12px; }
 .sched-check { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; }
+/* The popup that asks for another day: one month, as the study days of a course are picked. */
+.pick-day { width: min(340px, calc(100vw - 32px)); }
+.pick-day .mini { margin: 12px 0 14px; }
+.pick-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pick-head h4 { flex: 1; margin: 0; text-align: center; color: var(--fg); }
+.pick-head button { padding: 0 8px; }
+.pick-head button:disabled { opacity: 0.35; cursor: default; }
+.pick-day .day { font-size: 13px; }
+.pick-day .day:not(:disabled):hover { border-color: var(--muted); background: none; }
+.pick-day .day.has-schedule { border-color: var(--line); }
+.pick-day .day.is-picked, .pick-day .day.is-picked:hover { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .item { display: flex; align-items: baseline; gap: 10px; }
 .item b { min-width: 62px; }
@@ -328,6 +339,11 @@ input.percent { width: 52px; text-align: right; }
 /* It keeps its place when the chapter is read, so that the field next to it does not move. */
 .reading .read-all { margin-right: -6px; font-size: 12px; }
 .reading .read-all.none { visibility: hidden; }
+/* Under it, what was read today. */
+.read-today { padding-top: 1px; }
+.read-today[hidden] { display: none; }
+.read-today button:not(.link) { margin-left: -6px; padding: 1px 8px; font-size: 12px; }
+.read-today .note, .read-today .note button { font-size: 12px; }
 .part .list .ex:first-child { border-top: 0; }
 .chapter header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 22px; padding-bottom: 6px; }
 .chapter header h3 { flex: 1 1 200px; }
@@ -439,6 +455,10 @@ button.danger { color: var(--problem); }
 .transfer .fields label { display: inline-flex; align-items: center; gap: 7px; }
 .transfer select { max-width: 260px; }
 .material .upload { display: flex; gap: 8px; margin-top: 10px; }
+/* The button to upload with is blue in every course: the blue of the suggested colours. */
+.material .upload .main, .material .upload .main:hover:not(:disabled) { background: #2c6a8c; border-color: #2c6a8c; color: #fff; }
+.material .upload .main:hover:not(:disabled) { filter: brightness(1.1); }
+.material .upload .main:disabled { opacity: 0.6; }
 /* A prompt to type to the agent, set like a command. */
 .prompt { display: flex; align-items: baseline; gap: 14px; margin: 8px 0 12px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--soft); }
 .prompt code { flex: 1; padding: 0; background: none; font-size: 13px; user-select: all; }

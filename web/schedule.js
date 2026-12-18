@@ -9,6 +9,7 @@ import { store, cstate, unit, saveSchedule, removeSchedule, refreshSchedules } f
 import * as D from './dates.js';
 import { computePlan, pagesRead } from './plan.js';
 import { promptBox, materialHref } from './widgets.js';
+import { monthGrid } from './calendar.js';
 
 const KINDS = [['read', 'Read'], ['exercise', 'Exercise'], ['review', 'Review'], ['lunch', 'Lunch'], ['dinner', 'Dinner'],
   ['break', 'Break'], ['meeting', 'Meeting'], ['other', 'Other']];
@@ -189,7 +190,6 @@ export function scheduleSection(today) {
   const get = date => store.schedules.find(s => s.date === date);
   // Today and tomorrow are always listed; a later day when it has a schedule.
   const dates = () => [today, tomorrow, ...store.schedules.map(s => s.date).filter(date => date > tomorrow).sort()];
-  let other = ''; // the day picked under "Another day"
 
   function day(date) {
     const schedule = get(date);
@@ -218,15 +218,9 @@ export function scheduleSection(today) {
       scheduleView(schedule));
   }
 
-  // Any other day: pick it, and lay it out in the same popup.
-  function anotherDay() {
-    const usable = () => DAY.test(other) && other >= today;
-    const go = h('button', { disabled: !usable(), onclick: () => { const date = other; other = ''; openSchedule(date, today, draw); } },
-      'Create schedule');
-    const pick = h('input', { type: 'date', min: today, value: other, 'aria-label': 'Another day',
-      oninput: e => { other = e.target.value; go.disabled = !usable(); go.textContent = get(other) ? 'Change schedule' : 'Create schedule'; } });
-    return h('div', { class: 'sched-other' }, h('h3', {}, 'Another day'), pick, go);
-  }
+  // Any other day: the button asks which one, and it is then laid out in the same popup.
+  const anotherDay = () => h('div', { class: 'sched-other' }, h('h3', {}, 'Another day'),
+    h('button', { onclick: () => pickDay(today, draw) }, 'Create schedule'));
 
   function draw() {
     el.replaceChildren(h('h2', {}, 'Schedule'), ...dates().map(day), anotherDay());
@@ -235,6 +229,48 @@ export function scheduleSection(today) {
   current = { el, draw, pending: () => dates().some(date => get(date) && !get(date).made) };
   draw();
   return el;
+}
+
+// ---- the popup that asks which other day to lay out ----
+
+function pickDay(today, changed) {
+  const dialog = h('dialog', { class: 'pick-day' });
+  const has = date => store.schedules.some(s => s.date === date);
+  let date = D.addDays(today, 2); // the day chosen: to begin with, the first that has no row of its own on the dashboard
+  let y = +date.slice(0, 4), m = +date.slice(5, 7) - 1; // the month shown
+  const calendar = h('div', { class: 'mini' }), chosen = h('p', {});
+  const go = h('button', { onclick: () => { dialog.close(); openSchedule(date, today, changed); } }, 'Continue');
+  const step = n => () => {
+    m += n;
+    if (m > 11) { m = 0; y++; }
+    if (m < 0) { m = 11; y--; }
+    draw();
+  };
+  function draw(focus) {
+    const cell = d => h('button', {
+      class: ['day', d === date && 'is-picked', d === today && 'is-today', has(d) && 'has-schedule'].filter(Boolean).join(' '),
+      disabled: d < today, 'aria-pressed': String(d === date), title: has(d) ? 'Has a schedule' : '',
+      onclick: () => { date = d; draw(true); },
+    }, +d.slice(8));
+    calendar.replaceChildren(
+      h('div', { class: 'pick-head' },
+        h('button', { title: 'One month earlier', disabled: D.ymd(y, m, 1) <= today, onclick: step(-1) }, '←'),
+        h('h4', {}, `${D.monthName(m)} ${y}`),
+        h('button', { title: 'One month later', onclick: step(1) }, '→')),
+      monthGrid(y, m, cell));
+    chosen.replaceChildren(D.long(date), ...(has(date) ? [h('span', { class: 'muted' }, ' · has a schedule, which you can change')] : []));
+    if (focus) calendar.querySelector('.is-picked')?.focus();
+  }
+  draw();
+  dialog.append(h('div', { class: 'dialog-body' },
+    h('h2', {}, 'Schedule for another day'),
+    h('p', { class: 'muted' }, 'Click the day.'),
+    calendar,
+    chosen,
+    h('p', { class: 'dialog-foot' }, h('button', { class: 'link', onclick: () => dialog.close() }, 'cancel'), go)));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // ---- the popup in which a day is laid out ----
