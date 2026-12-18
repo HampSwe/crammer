@@ -15,7 +15,7 @@ const COLORS = ['#a8502c', '#2c6a8c', '#5d7a2a', '#7b4a8a', '#a07a16', '#3a7d73'
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'X-Crammer': '1' };
 
 // `courses` are the active ones; `archived` are kept on disk but left out of the plan.
-export const store = { courses: [], archived: [], errors: [], state: null, root: '', restart: false };
+export const store = { courses: [], archived: [], errors: [], state: null, root: '', restart: false, schedules: [] };
 let all = [];
 
 function sortCourses() {
@@ -88,6 +88,8 @@ export async function load() {
   s.events ??= [];
   s.courses ??= {};
   store.state = s;
+  // The schedules of single days, from yesterday on; a server from before they existed sends none.
+  store.schedules = Array.isArray(data.schedules) ? data.schedules : [];
   sortCourses();
 }
 
@@ -263,6 +265,37 @@ export async function uploadMaterial(course, files, progress) {
     Object.assign(course.meta, await res.json()); // the number of files, and their names
   }
   return { stored: wanted.length, skipped: all.length - wanted.length };
+}
+
+// ---- schedules ----
+
+/** Store the layout of a day (its blocks, and the work planned for it). What the agent made of an earlier one goes. */
+export async function saveSchedule(date, schedule) {
+  const res = await fetch(`/api/schedules/${date}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(schedule) });
+  if (!res.ok) throw new Error(await problem(res));
+  const saved = await res.json();
+  store.schedules = [...store.schedules.filter(s => s.date !== date), saved].sort((a, b) => a.date.localeCompare(b.date));
+  return saved;
+}
+
+export async function removeSchedule(date) {
+  const res = await fetch(`/api/schedules/${date}`, { method: 'DELETE', headers: JSON_HEADERS });
+  if (!res.ok) throw new Error(await problem(res));
+  store.schedules = store.schedules.filter(s => s.date !== date);
+}
+
+/** Read the schedules again: the agent fills them in outside the page. Resolves to whether anything changed. */
+export async function refreshSchedules() {
+  try {
+    const res = await fetch('/api/schedules');
+    if (!res.ok) return false;
+    const { schedules } = await res.json();
+    if (!Array.isArray(schedules) || JSON.stringify(schedules) === JSON.stringify(store.schedules)) return false;
+    store.schedules = schedules;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---- export and import ----

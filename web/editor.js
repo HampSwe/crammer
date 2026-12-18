@@ -2,7 +2,7 @@
 // upload, and the editor for chapters and exercises.
 
 import { h, select } from './dom.js';
-import { deleteCourse, pagesHelp, colorField } from './widgets.js';
+import { deleteCourse, pagesHelp, colorField, promptBox } from './widgets.js';
 import { store, cstate, save, saveCourse, createCourse, unusedColor, uploadMaterial, shortFor, unit } from './store.js';
 
 function newId(course, prefix) {
@@ -50,19 +50,6 @@ export function renderNewCourse(root) {
 
 /** What to type to the agent so that it turns the material into the course. */
 const agentPrompt = course => `${course.chapters.length ? 'update' : 'add'} ${course.name}`;
-
-/** A prompt for the agent, set like a command, with a way to copy it. */
-function promptBox(text) {
-  const copy = h('button', { class: 'link', type: 'button', onclick: async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      copy.textContent = 'copied';
-    } catch {
-      copy.textContent = 'select it to copy';
-    }
-  } }, 'copy');
-  return h('div', { class: 'prompt' }, h('code', {}, text), copy);
-}
 
 /** After an upload: what to do with the agent now. */
 function agentDialog(course, uploaded) {
@@ -183,6 +170,11 @@ export function courseEditor(course, { changed, done }) {
       text(ex.title || '', { class: 'title', placeholder: 'description (optional)' }, input => {
         if (input.value.trim()) ex.title = input.value.trim();
         else delete ex.title;
+        commit();
+      }),
+      text(ex.link || '', { class: 'link', list: filesId, placeholder: 'link (optional)', title: 'Where the exercise is: a file in the material folder, with #page=3 for a page of a PDF, or a web address' }, input => {
+        if (input.value.trim()) ex.link = input.value.trim();
+        else delete ex.link;
         commit();
       }),
       h('button', {
@@ -333,6 +325,7 @@ export function courseEditor(course, { changed, done }) {
         'A chapter can link to its material: a file in the material folder, such as ', h('code', {}, 'notes/week1.pdf#page=12'),
         ' to open a PDF at page 12, or a web address. Its name on the course page then opens it. ',
         'Exercise sheets can be linked in the same way: they are listed above the exercises of the chapter. ',
+        'An exercise can have a link of its own: its label then opens it. ',
         'This is easiest left to the agent that imports the course.'),
       h('datalist', { id: filesId }, (course.meta.files || []).map(f => h('option', { value: f }))),
       ...course.chapters.map(chapter),

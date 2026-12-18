@@ -39,6 +39,7 @@ ARCHIVE = DATA / "archive"  # the folders of archived courses
 STATE = DATA / "state.json"
 BACKUPS = DATA / "backups"
 TRASH = DATA / "trash"
+SCHEDULES = DATA / "schedules"  # <date>.json: the schedule of a day; <date>.pdf: the same to print
 KEEP_BACKUPS = 14
 WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"{n}{i}" for n in ("com", "lpt") for i in range(1, 10)}
 
@@ -189,6 +190,8 @@ def check_course(course):
             if ex["id"] in seen:
                 raise ValueError(f'duplicate exercise id "{ex["id"]}"')
             seen.add(ex["id"])
+            if not isinstance(ex.get("link", ""), str):
+                raise ValueError(f'exercise {ex["id"]}: "link" must be text')
             est = ex.get("estimate")
             if est is not None:
                 for key in ("difficulty", "computation"):
@@ -354,6 +357,113 @@ def save_state(state):
         if state.get("rev", 0) != load_state().get("rev", 0):
             return None
         return write_state(state)
+
+
+# ---- schedules ----
+
+# A schedule is the layout of one day: blocks of time, and in the blocks for a
+# course what to read, solve and review there. The page sends the blocks and
+# the work that the plan asks for on that day; tools/schedule.py, run by the
+# student's agent, divides the work over the blocks and makes the PDF.
+# "study" was the one kind of block for a course before "read" and "exercise":
+# it takes both, and schedules that have it keep it.
+COURSE_KINDS = ("read", "exercise", "study", "review")
+BLOCK_KINDS = COURSE_KINDS + ("lunch", "dinner", "break", "meeting", "other")
+CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d\Z")
+MAX_BLOCKS, MAX_ITEMS = 60, 2000
+
+
+def clean_schedule(given, day):
+    """The schedule of `day` as the page sends it, in the shape it is stored in. Raises ValueError."""
+    text = lambda value, limit=300: value.strip()[:limit] if isinstance(value, str) else ""
+    whole = lambda value: value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+    blocks = []
+    given_blocks = given.get("blocks")
+    if not isinstance(given_blocks, list) or not given_blocks or len(given_blocks) > MAX_BLOCKS:
+        raise ValueError("a schedule needs at least one block")
+    for b in given_blocks:
+        if (not isinstance(b, dict) or b.get("kind") not in BLOCK_KINDS
+                or not all(isinstance(b.get(k), str) and CLOCK.match(b[k]) for k in ("start", "end")) or b["end"] <= b["start"]):
+            raise ValueError("every block needs a kind, a start and an end after it")
+        block = {"start": b["start"], "end": b["end"], "kind": b["kind"]}
+        if b["kind"] in COURSE_KINDS:
+            block["courseId"] = text(b.get("courseId"))  # a review block without one is for all courses
+            if b["kind"] != "review" and not block["courseId"]:
+                raise ValueError("a block for reading or for exercises needs a course")
+        elif text(b.get("title")):
+            block["title"] = text(b.get("title"))
+        blocks.append(block)
+    blocks.sort(key=lambda b: (b["start"], b["end"]))
+
+    def exercise(e):
+        if not isinstance(e, dict) or not text(e.get("id")) or not text(e.get("label")):
+            raise ValueError("an exercise of the schedule needs an id and a label")
+        return {"id": text(e["id"]), "label": text(e["label"]), "title": text(e.get("title")), "chapter": text(e.get("chapter")),
+                "link": text(e.get("link"), 1000)}
+
+    work, items = {}, 0
+    given_work = given.get("work")
+    for cid, w in given_work.items() if isinstance(given_work, dict) else ():
+        if not isinstance(w, dict):
+            continue
+        reading = []
+        for r in w.get("reading") if isinstance(w.get("reading"), list) else ():
+            if not isinstance(r, dict) or not whole(r.get("from")) or not whole(r.get("to")) or r["to"] < r["from"]:
+                raise ValueError("a reading of the schedule needs the pages it runs from and to")
+            reading.append({"chapterId": text(r.get("chapterId")), "chapter": text(r.get("chapter")), "from": r["from"], "to": r["to"],
+                            "link": text(r.get("link"), 1000)})
+        lists = {key: [exercise(e) for e in (w.get(key) if isinstance(w.get(key), list) else ())] for key in ("exercises", "reviews")}
+        items += len(reading) + len(lists["exercises"]) + len(lists["reviews"])
+        color = w.get("color") if isinstance(w.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", w["color"]) else "#888888"
+        work[text(cid)] = {"name": text(w.get("name")) or text(cid), "color": color,
+                           "unit": "slides" if w.get("unit") == "slides" else "pages", "reading": reading, **lists}
+    if items > MAX_ITEMS:
+        raise ValueError("too much work for one day")
+    return {"date": day, "difficulty": given.get("difficulty") is not False, "blocks": blocks, "work": work,
+            "requested": datetime.now().isoformat(timespec="seconds")}
+
+
+def schedule_paths(day):
+    return SCHEDULES / f"{day}.json", SCHEDULES / f"{day}.pdf"
+
+
+def write_schedule(day, given):
+    """Store the schedule the page sends for a day. What was made from an earlier one for that day goes."""
+    schedule = clean_schedule(given, day)
+    target, pdf = schedule_paths(day)
+    with LOCK:
+        SCHEDULES.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(schedule, indent=1, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, target)
+        pdf.unlink(missing_ok=True)
+    return {**schedule, "pdf": False}
+
+
+def remove_schedule(day):
+    with LOCK:
+        for path in schedule_paths(day):
+            path.unlink(missing_ok=True)
+
+
+def load_schedules():
+    """
+    The schedules from yesterday on, oldest first, and what could not be read. The last
+    one before that comes along too: a new day can take its outline from it.
+    """
+    schedules, errors = [], []
+    since = (date.today() - timedelta(days=1)).isoformat()
+    files = sorted(f for f in SCHEDULES.glob("*.json") if is_date(f.stem)) if SCHEDULES.is_dir() else []
+    for f in [f for f in files if f.stem < since][-1:] + [f for f in files if f.stem >= since]:
+        try:
+            schedule = json.loads(f.read_text(encoding="utf-8-sig"))
+            if not isinstance(schedule, dict) or not isinstance(schedule.get("blocks"), list):
+                raise ValueError("it is not a schedule")
+        except (ValueError, OSError) as e:
+            errors.append(f"schedules/{f.name}: {e}")
+            continue
+        schedules.append({**schedule, "date": f.stem, "pdf": f.with_suffix(".pdf").is_file()})
+    return schedules, errors
 
 
 # ---- export and import ----
@@ -795,9 +905,14 @@ class Handler(BaseHTTPRequestHandler):
                 state = load_state()
             except ValueError as e:
                 return self.fail(500, f"data/state.json is not valid JSON: {e}")
-            return self.reply_json({"courses": courses, "errors": errors, "state": state, "root": str(ROOT),
-                                    "restart": source_digest() != STARTED_FROM})
+            schedules, unread = load_schedules()
+            return self.reply_json({"courses": courses, "errors": errors + unread, "state": state, "root": str(ROOT),
+                                    "schedules": schedules, "restart": source_digest() != STARTED_FROM})
         parts, query = self.route()
+        if parts == ["api", "schedules"]:
+            return self.reply_json({"schedules": load_schedules()[0]})
+        if parts[0] == "schedule" and len(parts) == 2:
+            return self.send_schedule(parts[1])
         if parts[0] == "material":
             return self.send_material(parts[1:])
         if parts == ["api", "export"]:
@@ -839,6 +954,25 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.close_connection = True  # the browser stopped reading
 
+    def send_schedule(self, name):
+        """The schedule of a day as a PDF to download: /schedule/<date>.pdf."""
+        day = name[:-4] if name.endswith(".pdf") else ""
+        # Only for the page itself: another site could otherwise start downloads here.
+        if not is_date(day) or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return self.reply(404, b"not found")
+        try:
+            body = schedule_paths(day)[1].read_bytes()
+        except OSError:
+            return self.reply(404, b"not found")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Disposition", f'attachment; filename="schedule-{day}.pdf"')
+        self.end_headers()
+        self.wfile.write(body)
+
     def send_export(self, folder, query):
         """An export file as a download: of one course, or of all courses when `folder` is None."""
         # Only for the page itself: another site could otherwise start downloads here.
@@ -879,6 +1013,11 @@ class Handler(BaseHTTPRequestHandler):
                 if rev is None:
                     return self.fail(409, "stale")
                 return self.reply_json({"rev": rev})
+            if parts[:2] == ["api", "schedules"] and len(parts) == 3 and is_date(parts[2]):
+                try:
+                    return self.reply_json(write_schedule(parts[2], self.read_json()))
+                except OSError as e:
+                    return self.fail(500, f"Could not store the schedule: {e}")
             if parts[:2] == ["api", "courses"] and parts[3:] == ["archived"]:
                 folder = self.course_folder(parts[2])
                 if not folder:
@@ -999,6 +1138,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.may_write():
             return
         parts, _ = self.route()
+        if parts[:2] == ["api", "schedules"] and len(parts) == 3 and is_date(parts[2]):
+            try:
+                remove_schedule(parts[2])
+            except OSError as e:
+                return self.fail(500, f"Could not remove the schedule: {e}")
+            return self.reply_json({})
         if parts[:2] != ["api", "courses"] or len(parts) != 3:
             return self.fail(404, "not found")
         folder = self.course_folder(parts[2])
@@ -1019,10 +1164,11 @@ def main():
     args = parser.parse_args()
 
     if args.data:
-        global DATA, COURSES, ARCHIVE, STATE, BACKUPS, TRASH
+        global DATA, COURSES, ARCHIVE, STATE, BACKUPS, TRASH, SCHEDULES
         DATA = args.data.resolve()
         COURSES, ARCHIVE = DATA / "courses", DATA / "archive"
         STATE, BACKUPS, TRASH = DATA / "state.json", DATA / "backups", DATA / "trash"
+        SCHEDULES = DATA / "schedules"
     init_data()
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

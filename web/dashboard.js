@@ -3,8 +3,9 @@ import { store, cstate, save, saveCourse, textOn, SUGGESTED, unit } from './stor
 import * as D from './dates.js';
 import { computePlan, activity, blockedShare } from './plan.js';
 import { weeksGrid } from './calendar.js';
-import { meters, pagesText, daysLeft } from './widgets.js';
+import { meters, pagesText, daysLeft, exerciseLabels } from './widgets.js';
 import { dailyBars } from './chart.js';
+import { scheduleSection } from './schedule.js';
 
 const BLOCK_TYPES = [['rest', 'rest'], ['mock', 'mock exam prep'], ['other', 'other']];
 // What can be put on a day besides exams and blocks. None of it changes the plan.
@@ -68,6 +69,7 @@ export function renderDashboard(root) {
       h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')));
   };
   const blockedToday = state.blocked[today];
+  const labels = exerciseLabels;
   // One column of today: how much of it is done, and underneath what is still open.
   const figure = (done, quota, ...details) => h('td', {}, quota > 0
     ? [h('span', { class: done >= quota ? 'met' : '' }, `${done} / ${quota}`), details.filter(Boolean).map(d => h('div', { class: 'muted' }, d))]
@@ -89,8 +91,8 @@ export function renderDashboard(root) {
     const minutes = plan.byDay[today]?.minutes;
     return h('tr', {}, name,
       figure(t.pagesDone, t.pagesQuota, pagesText(t.reading, course)), // page numbers are counted within each chapter
-      figure(t.exercisesDone, t.exercisesQuota, t.next.map(ex => ex.label).join(', '), minutes != null && `~${D.duration(minutes)}`),
-      figure(t.reviewsDone, t.reviewsQuota, t.review.map(ex => ex.label).join(', ')));
+      figure(t.exercisesDone, t.exercisesQuota, labels(course, t.next), minutes != null && `~${D.duration(minutes)}`),
+      figure(t.reviewsDone, t.reviewsQuota, labels(course, t.review)));
   };
   // A meeting, a deadline or anything else that is in the calendar for today.
   const eventRow = e => h('tr', {},
@@ -111,7 +113,8 @@ export function renderDashboard(root) {
   const eventsToday = eventsOn(today);
   // Everything due today added up, over the courses that have today as a study day.
   const due = rows.filter(r => r.plan.today.scheduled).map(r => ({ ...r.plan.today, minutes: r.plan.byDay[today].minutes }));
-  const add = key => due.reduce((n, t) => n + (t[key] || 0), 0);
+  // Rounded to one decimal: shares that are not whole do not add up to a round number.
+  const add = key => Math.round(due.reduce((n, t) => n + (t[key] || 0), 0) * 10) / 10;
   const part = what => (add(`${what}Quota`) > 0 ? `${add(`${what}Done`)} / ${add(`${what}Quota`)}` : '');
   const totalRow = due.length > 0 && (part('pages') || part('exercises') || part('reviews')) && h('tr', { class: 'total' },
     h('td', {}, 'Total'), h('td', {}, part('pages')),
@@ -139,7 +142,7 @@ export function renderDashboard(root) {
   const readTitle = units.size > 1 ? 'Pages and slides read' : units.has('slides') ? 'Slides read' : 'Pages read';
   const reviewing = rows.some(r => r.plan.totals.reviews > 0 || chartDays.some(d => r.done[d]?.reviews));
   const doneSection = courses.length > 0 && h('section', {},
-    h('h2', {}, 'Statistics', h('span', { class: 'muted when' }, `done per day, the last ${CHART_DAYS / 7} weeks`)),
+    h('h2', {}, 'Statistics'),
     courses.length > 1 && h('p', { class: 'chart-legend' },
       courses.map(c => h('span', {}, h('i', { class: 'dot', style: `background:${c.color}` }), c.name))),
     h('div', { class: 'charts' },
@@ -161,7 +164,7 @@ export function renderDashboard(root) {
         if (text) lines.push(h('span', { class: 'line past' }, tag(course), ' ', text));
       } else {
         const p = plan.byDay[date];
-        const text = p && work(p.pages, p.exercises.length, p.reviews, unit(course) === 'slides');
+        const text = p && work(p.pages, p.count, p.reviews, unit(course) === 'slides');
         if (text) {
           lines.push(h('span', { class: 'line' }, tag(course), ' ', text,
             p.minutes != null && h('span', { class: 'muted' }, ` ~${D.duration(p.minutes)}`)));
@@ -215,7 +218,9 @@ export function renderDashboard(root) {
 
   // The colour dot of a course offers these first; the browser adds a way to any other colour.
   const colours = h('datalist', { id: 'suggested-colours' }, SUGGESTED.map(([color]) => h('option', { value: color })));
-  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection, doneSection, colours));
+  // The schedule of today and of tomorrow, hour by hour.
+  const schedules = (courses.length > 0 || store.schedules.length > 0) && scheduleSection(today);
+  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, schedules, calendarSection, doneSection, colours));
 
   // ---- the dialog for one day: what is on it, then what to add ----
   function openDay(date) {

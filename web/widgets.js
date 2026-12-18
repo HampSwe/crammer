@@ -65,6 +65,19 @@ export function pagesHelp() {
   } }, '?');
 }
 
+/** A prompt for the agent, set like a command, with a way to copy it. */
+export function promptBox(text) {
+  const copy = h('button', { class: 'link', type: 'button', onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = 'copied';
+    } catch {
+      copy.textContent = 'select it to copy';
+    }
+  } }, 'copy');
+  return h('div', { class: 'prompt' }, h('code', {}, text), copy);
+}
+
 /**
  * Where the link of a chapter leads: a web address as it is, anything else as
  * a file in the material folder of the course ('notes/week1.pdf#page=12').
@@ -81,6 +94,16 @@ export function materialHref(course, given) {
   const [path, ...fragment] = link.replaceAll('\\', '/').split('#');
   const file = path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
   return `/material/${encodeURIComponent(course.id)}/${file}${fragment.length ? '#' + fragment.join('#') : ''}`;
+}
+
+/** Exercises by label, with commas between; one that knows its place in the material opens it. */
+export function exerciseLabels(course, exercises) {
+  return exercises.length > 0 && exercises.map((ex, i) => {
+    const href = materialHref(course, ex.link);
+    return [i > 0 && ', ', href
+      ? h('a', { class: 'ex-open', href, target: '_blank', rel: 'noopener', title: ex.title || 'Open this exercise in the material' }, ex.label)
+      : ex.label];
+  });
 }
 
 /**

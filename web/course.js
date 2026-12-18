@@ -4,7 +4,7 @@ import * as D from './dates.js';
 import { computePlan, pagesRead, setPagesRead, blockedShare, reviewTarget, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
-import { meters, pagesText, chapterHref, materialHref, daysLeft, pagesHelp } from './widgets.js';
+import { meters, pagesText, chapterHref, materialHref, exerciseLabels, daysLeft, pagesHelp } from './widgets.js';
 
 let editingId = null; // the course whose editor is open
 
@@ -189,8 +189,12 @@ export function renderCourse(root, course) {
       renaming === ex.id
         ? renameBox(ex)
         : h('span', { class: 'name' },
-            h('button', { class: 'rename', title: 'Click to rename', onclick: () => startRename(ex) },
-              h('b', {}, ex.label), ex.title && ` ${ex.title}`),
+            // The name opens the exercise in the material when it knows its place there; "edit" renames it.
+            materialHref(course, ex.link)
+              ? h('a', { class: 'open', href: materialHref(course, ex.link), target: '_blank', rel: 'noopener', title: 'Open this exercise in the material' },
+                  h('b', {}, ex.label), ex.title)
+              : h('span', { class: 'text' }, h('b', {}, ex.label), ex.title),
+            h('button', { class: 'link edit', title: 'Rename this exercise', onclick: () => startRename(ex) }, 'edit'),
             estimate(ex)),
     ];
     if (asking === 'done') parts.push(h('span', { class: 'ask' }, h('span', { class: 'muted' }, 'How did it go?'), choices(finish)));
@@ -270,6 +274,18 @@ export function renderCourse(root, course) {
     for (const ex of ch.exercises) rowEls.set(ex.id, row(ex));
     updateChapter(ch);
     const sheets = fileList(ch.sheets, 'files sheets', 'Sheet');
+    // The pages read, and a shortcut for the whole chapter that is there while something is unread.
+    const pages = h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch), title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} you have read` });
+    const readAll = h('button', { class: 'link read-all', title: `Mark all ${ch.pages} ${unit(course)} of this chapter as read` }, 'read all');
+    const read = n => {
+      pages.value = setPagesRead(cs, ch, n, today);
+      readAll.classList.toggle('none', pagesRead(cs, ch) >= ch.pages);
+      changed();
+      updateChapter(ch);
+    };
+    pages.onchange = () => read(pages.value);
+    readAll.onclick = () => read(ch.pages);
+    readAll.classList.toggle('none', pagesRead(cs, ch) >= ch.pages);
     return h('section', { class: 'chapter' },
       h('h3', {}, chapterHref(course, ch)
         ? h('a', { href: chapterHref(course, ch), target: '_blank', rel: 'noopener', title: 'Open the material of this chapter' }, ch.title)
@@ -278,10 +294,8 @@ export function renderCourse(root, course) {
       ch.pages > 0 && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Read'),
         h('div', { class: 'reading' },
-          h('label', {},
-            h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch), title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} you have read`,
-              onchange: e => { e.target.value = setPagesRead(cs, ch, e.target.value, today); changed(); updateChapter(ch); } }),
-            ` of ${ch.pages} ${unit(course)} read`),
+          readAll,
+          h('label', {}, pages, ` of ${ch.pages} ${unit(course)} read`),
           left,
           pagesHelp())),
       (ch.exercises.length > 0 || sheets) && h('div', { class: 'part' },
@@ -311,9 +325,9 @@ export function renderCourse(root, course) {
           ? [perDay.pages > 0 && h('div', { class: t.pagesDone >= perDay.pages ? 'met' : '' }, `${t.pagesDone} / ${perDay.pages} ${unit(course)}`),
              t.reading.length > 0 && h('div', { class: 'muted', title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} are counted within each chapter` }, pagesText(t.reading, course)),
              perDay.exercises > 0 && h('div', { class: t.exercisesDone >= perDay.exercises ? 'met' : '' }, `${t.exercisesDone} / ${perDay.exercises} exercises`),
-             t.next.length > 0 && h('div', { class: 'muted' }, t.next.map(ex => ex.label).join(', ')),
+             t.next.length > 0 && h('div', { class: 'muted' }, exerciseLabels(course, t.next)),
              perDay.reviews > 0 && h('div', { class: t.reviewsDone >= perDay.reviews ? 'met' : '' }, `${t.reviewsDone} / ${perDay.reviews} reviews`),
-             t.review.length > 0 && h('div', { class: 'muted' }, t.review.map(ex => ex.label).join(', '))]
+             t.review.length > 0 && h('div', { class: 'muted' }, exerciseLabels(course, t.review))]
           : [perDay.pages > 0 && h('div', {}, `${perDay.pages} ${unit(course)}`), perDay.exercises > 0 && h('div', {}, `${perDay.exercises} exercises`),
              perDay.reviews > 0 && h('div', {}, `${perDay.reviews} reviews`)],
         perDay.minutes != null && h('div', { class: 'muted' }, `~${D.duration(perDay.minutes)} of exercises`));

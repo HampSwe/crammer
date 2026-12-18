@@ -7,6 +7,7 @@ import { renderNewCourse } from './editor.js';
 import { renderIntro } from './intro.js';
 import { renderArchive } from './archive.js';
 import { renderTransfer } from './transfer.js';
+import { renderSettings } from './settings.js';
 
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
@@ -43,6 +44,7 @@ const addingCourse = () => location.hash === '#/new';
 const about = () => location.hash === '#/about';
 const archive = () => location.hash === '#/archive';
 const transfer = () => location.hash === '#/transfer';
+const settings = () => location.hash === '#/settings';
 
 // The course tabs can be put in another order: by dragging one onto another,
 // or with Alt and the left or right arrow key on the tab that has the focus.
@@ -101,7 +103,7 @@ function courseTab(c, course) {
 function drawTabs() {
   const course = currentCourse();
   tabs.replaceChildren(
-    h('a', { href: '#/', class: course || addingCourse() || about() || archive() || transfer() ? '' : 'active' }, 'Dashboard'),
+    h('a', { href: '#/', class: course || addingCourse() || about() || archive() || transfer() || settings() ? '' : 'active' }, 'Dashboard'),
     ...store.courses.map(c => courseTab(c, course)),
     h('a', { href: '#/new', class: addingCourse() ? 'add active' : 'add', title: 'Add a course' }, '+'),
   );
@@ -127,6 +129,7 @@ function route() {
   else if (addingCourse()) renderNewCourse(view);
   else if (archive()) renderArchive(view);
   else if (transfer()) renderTransfer(view);
+  else if (settings()) renderSettings(view);
   else renderDashboard(view);
 }
 

@@ -76,6 +76,18 @@ remaining days again the next morning.
   it shows how many are due today, how many of those are done, and which ones
   are still open. Page numbers are counted within the chapter. Meetings and
   deadlines of today are listed below it.
+- *Schedule*: a day hour by hour, for today, tomorrow or any other day you
+  pick. *Create schedule* opens a popup where you say when you read and when
+  you do exercises for which course, when you review, and what else is in
+  the day (lunch, dinner, a break, a meeting). It offers the outline of your
+  previous day to start from, and warns when a block is for a course that
+  has nothing planned on that day. It gives you a
+  prompt, `schedule <date>`, for your coding agent, which then works out what
+  to read, solve and review in each block and makes a PDF of it: longer
+  blocks get more, and with *Take the difficulty of the assigned work into
+  account* ticked a block gets fewer of the hard exercises. The schedule
+  shows up here by itself, with *Download PDF*; it never says how hard an
+  exercise is. What you have done since is struck out.
 - *Calendar*: five weeks, or as many as you choose, starting with the current
   one; the arrows move it by a week. Coming days show the planned amount per course, past days what
   you did. Click a day to add an exam, to block the day (all of it or a
@@ -100,7 +112,9 @@ the target does not move while you work.
 - Reviews: *review* on a solved exercise records a review, with its date and
   how it felt. An exercise can be reviewed several times.
 - Material: when a chapter has a link, its name opens the material of that
-  chapter, a PDF at the right page for instance.
+  chapter, a PDF at the right page for instance. An exercise can have a link
+  too: its number then opens the exercise sheet at its place, on the page of
+  the course, under *To do today* and in the schedule of a day.
 
 **Reviewing.** Say how many times each exercise should be reviewed before the
 exam, and the reviews are spread over your study days like the rest of the
@@ -141,8 +155,13 @@ files of an older one. When a file cannot be read by the version you have,
 the page says there is a version mismatch: update Crammer, or give the file
 to your coding agent and ask it to import it.
 
-*About* in the top right corner explains Crammer again, and the moon next to
-it switches between a light and a dark page.
+**Settings.** The cog in the top right corner opens the settings. *Round the
+number of pages and exercises per day* is on by default: every day asks for a
+whole number of pages, exercises and reviews. Switch it off to see the exact
+share of each day to one decimal, 4.6 pages for instance.
+
+*About* in the top right corner explains Crammer again, and the moon
+switches between a light and a dark page.
 
 ## Courses
 
@@ -153,7 +172,7 @@ Adding a course creates the folder `data/courses/<id>/` with
 
 Besides letting an agent fill it, you can do it by hand: *Edit course* on the
 page of a course lets you add, rename and remove chapters and exercises, set
-the page counts and link a chapter to a file. This works on an imported
+the page counts and link a chapter or an exercise to a file. This works on an imported
 course as well.
 
 `course.json` looks like this:
@@ -180,6 +199,7 @@ course as well.
       ],
       "exercises": [
         { "id": "ch1-1", "label": "1.1", "title": "optional description",
+          "link": "exercises/sheet1.pdf#page=2",
           "estimate": { "difficulty": 3, "computation": 5 } }
       ]
     }
@@ -188,8 +208,9 @@ course as well.
 ```
 
 `short`, `color` and `unit` on the course, `link`, `links` and `sheets` on a chapter,
-and `title` and `estimate` on an exercise are optional. A `link` is a file in `material/` (with `#page=`
-to open a PDF at a page) or a web address; the name of the chapter opens it.
+and `title`, `link` and `estimate` on an exercise are optional. A `link` is a file in `material/` (with `#page=`
+to open a PDF at a page) or a web address; the name of the chapter opens it,
+and the number of an exercise opens the link of that exercise.
 `links` are for a chapter that is read from several files: they are listed
 under its name. `sheets` are the files with its exercises, exercise sheets
 and their solutions, say: they are listed above its exercises, and can also
@@ -206,6 +227,11 @@ In slides, every single slide counts as one page, also an empty one. A course
 with `"unit": "slides"` (*Read from* under *Edit course*) says slides wherever
 it would say pages. The "?" next to the pages of a chapter explains what
 counts.
+
+`tools/schedule.py <date>` is what the agent runs for the prompt
+`schedule <date>`: it divides the work of that day over the blocks you laid
+out and prints the schedule to a PDF with Edge, Chrome or another
+Chromium-based browser on your computer.
 
 After an agent has changed a course, reload the page. If it has changed the
 program itself, Crammer has to be restarted: press Ctrl+C in the terminal
@@ -224,6 +250,8 @@ Everything is in `data/`, which is listed in `.gitignore`:
   started on a day, for the last 14 such days. To go back to one, stop the
   server and copy that file over `data/state.json`. Courses are not part of
   these copies.
+- `data/schedules/`: the schedule of a day as `<date>.json`, and `<date>.pdf`
+  once your agent has made it
 - `data/trash/`: removed courses, with the exams and progress they had
 
 ## Development

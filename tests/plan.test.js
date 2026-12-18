@@ -334,3 +334,142 @@ test('balanced reviewing: hard ones more often, and a mix of old and recent', ()
   // One recent one, the hardest of them (1.6); then the hard old one (1.3) and the oldest easy one.
   assert.deepEqual(labels(three), ['1.1', '1.3', '1.6']);
 });
+
+test('without rounding, every day gets exactly its share, to one decimal', () => {
+  const days = ['2026-12-18', '2026-12-19', '2026-12-20'];
+  const exact = (c, cs, blocked) => computePlan(c, cs, { ...state('2026-12-22', blocked), roundPerDay: false }, TODAY);
+  const shares = plan => plan.days.map(d => [plan.byDay[d].pages, plan.byDay[d].count]);
+  // Rounding is what happens when the setting is not there, or is on.
+  for (const s of [state('2026-12-22'), { ...state('2026-12-22'), roundPerDay: true }]) {
+    const whole = computePlan(course(), cstate(days), s, TODAY);
+    assert.deepEqual(shares(whole), [[34, 3], [33, 4], [33, 3]]);
+  }
+
+  const plan = exact(course(), cstate(days));
+  assert.deepEqual(shares(plan), [[33.3, 3.3], [33.3, 3.3], [33.3, 3.3]]);
+  assert.deepEqual(plan.perDay, { pages: 33.3, exercises: 3.3, reviews: 0, minutes: null });
+  assert.equal(plan.today.pagesQuota, 33.3);
+  assert.equal(plan.today.exercisesQuota, 3.3);
+  // What is listed is what meets the share: the page and the exercise it ends in are part of it.
+  assert.deepEqual(plan.today.next.map(e => e.label), ['1.1', '1.2', '1.3', '1.4']);
+  assert.deepEqual(plan.today.reading.map(s => [s.from, s.to]), [[1, 34]]);
+  // The exercise a day ends in is the first of the next day.
+  assert.deepEqual(plan.byDay['2026-12-19'].exercises.map(e => e.label), ['1.4', '1.5', '1.6', '1.7']);
+  assert.deepEqual(plan.byDay['2026-12-20'].exercises.map(e => e.label), ['1.7', '1.8', '1.9', '1.10']);
+
+  // A share that is whole stays whole, and a day blocked in part gets less.
+  const half = exact(course(), cstate(days), { '2026-12-19': { type: 'other', percent: 50 } });
+  assert.deepEqual(shares(half), [[40, 4], [20, 2], [40, 4]]);
+  assert.deepEqual(half.today.next.map(e => e.label), ['1.1', '1.2', '1.3', '1.4']);
+  const third = exact(course(7, 31), cstate(days), { '2026-12-20': { type: 'other', percent: 70 } });
+  assert.deepEqual(shares(third), [[13.5, 3], [13.5, 3], [4, 0.9]]);
+
+  // Work done today counts towards today, as with rounding.
+  const c = course();
+  const cs = cstate(days);
+  setPagesRead(cs, c.chapters[0], 10, TODAY);
+  cs.exercises.e1 = { done: { date: TODAY, rating: 'easy', minutes: 30 } };
+  const begun = exact(c, cs);
+  assert.equal(begun.today.pagesQuota, 33.3);
+  assert.equal(begun.today.exercisesQuota, 3.3);
+  assert.deepEqual(begun.today.next.map(e => e.label), ['1.2', '1.3', '1.4']);
+  assert.deepEqual(begun.today.reading.map(s => [s.from, s.to]), [[11, 34]]);
+  // The time is that of the share: a third of ten exercises of half an hour.
+  assert.equal(Math.round(begun.byDay[TODAY].minutes), 100);
+  // Once the share is met there is nothing left to list.
+  setPagesRead(cs, c.chapters[0], 34, TODAY);
+  for (const id of ['e2', 'e3', 'e4']) cs.exercises[id] = { done: { date: TODAY, rating: 'easy', minutes: null } };
+  const met = exact(c, cs);
+  assert.ok(met.today.pagesDone >= met.today.pagesQuota && met.today.exercisesDone >= met.today.exercisesQuota);
+  assert.deepEqual(met.today.next, []);
+  assert.deepEqual(met.today.reading, []);
+
+  // A little work over many days is not shown as none.
+  const many = Array.from({ length: 30 }, (_, i) => addDays(TODAY, i));
+  const little = computePlan(course(1, 1), cstate(many), { ...state(addDays(TODAY, 30)), roundPerDay: false }, TODAY);
+  assert.deepEqual([little.today.pagesQuota, little.today.exercisesQuota], [0.1, 0.1]);
+  assert.deepEqual(little.today.next.map(e => e.label), ['1.1']);
+});
+
+test('without rounding, estimates and reviews are shared out exactly as well', () => {
+  const days = ['2026-12-18', '2026-12-19', '2026-12-20'];
+  // Effort 2, 2, 2, 2, 8, 8: a third of the work is the first four exercises.
+  const c = course(6, 0, i => ({ difficulty: i < 4 ? 1 : 7, computation: 1 }));
+  const plan = computePlan(c, { ...cstate(days), showEstimates: true }, { ...state('2026-12-22'), roundPerDay: false }, TODAY);
+  assert.deepEqual(plan.days.map(d => plan.byDay[d].count), [4, 1, 1]);
+  const even = computePlan(c, cstate(days), { ...state('2026-12-22'), roundPerDay: false }, TODAY);
+  assert.deepEqual(even.days.map(d => even.byDay[d].count), [2, 2, 2]);
+  // Effort 2, 2, 2, 2, 2, 8: a third is six points, which is three of the first five.
+  const c2 = course(6, 0, i => ({ difficulty: i < 5 ? 1 : 7, computation: 1 }));
+  const uneven = computePlan(c2, { ...cstate(days), showEstimates: true }, { ...state('2026-12-22'), roundPerDay: false }, TODAY);
+  assert.deepEqual(uneven.days.map(d => uneven.byDay[d].count), [3, 2.3, 0.8]);
+
+  // Four solved exercises, each to be reviewed once, over three days.
+  const r = course(4, 0);
+  const cs = { ...cstate(days), reviewTarget: 1 };
+  for (const e of r.chapters[0].exercises) cs.exercises[e.id] = { done: { date: '2026-12-10', rating: 'medium', minutes: null } };
+  const reviews = computePlan(r, cs, { ...state('2026-12-22'), roundPerDay: false }, TODAY);
+  assert.deepEqual(reviews.days.map(d => reviews.byDay[d].reviews), [1.3, 1.3, 1.3]);
+  assert.equal(reviews.today.reviewsQuota, 1.3);
+  assert.equal(reviews.today.review.length, 2);
+});
+
+test('the work of a day by name: today what is open, a coming day what follows it', () => {
+  const c = {
+    id: 'c', name: 'Course',
+    chapters: [
+      { id: 'a', title: 'A', pages: 10, exercises: [1, 2, 3].map(i => ({ id: `a${i}`, label: `A.${i}` })) },
+      { id: 'b', title: 'B', pages: 20, exercises: [1, 2, 3].map(i => ({ id: `b${i}`, label: `B.${i}` })) },
+    ],
+  };
+  const days = ['2026-12-18', '2026-12-19', '2026-12-20'];
+  const names = w => ({ reading: w.reading.map(s => [s.chapter.id, s.from, s.to]), exercises: w.exercises.map(e => e.label), reviews: w.reviews.map(e => e.label) });
+  const cs = cstate(days);
+  const plan = computePlan(c, cs, state('2026-12-22'), TODAY);
+  // 30 pages and 6 exercises over three days.
+  assert.deepEqual(names(plan.workOn('2026-12-18')), { reading: [['a', 1, 10]], exercises: ['A.1', 'A.2'], reviews: [] });
+  assert.deepEqual(names(plan.workOn('2026-12-19')), { reading: [['b', 1, 10]], exercises: ['A.3', 'B.1'], reviews: [] });
+  assert.deepEqual(names(plan.workOn('2026-12-20')), { reading: [['b', 11, 20]], exercises: ['B.2', 'B.3'], reviews: [] });
+  assert.equal(plan.workOn('2026-12-21'), null); // not a study day
+  assert.equal(plan.workOn('2026-12-22'), null); // the exam
+
+  // Part of today done: today lists the rest, tomorrow is the same as before.
+  setPagesRead(cs, c.chapters[0], 4, TODAY);
+  cs.exercises.a1 = { done: { date: TODAY, rating: 'easy', minutes: null } };
+  const begun = computePlan(c, cs, state('2026-12-22'), TODAY);
+  assert.deepEqual(names(begun.workOn('2026-12-18')), { reading: [['a', 5, 10]], exercises: ['A.2'], reviews: [] });
+  assert.deepEqual(names(begun.workOn('2026-12-19')), { reading: [['b', 1, 10]], exercises: ['A.3', 'B.1'], reviews: [] });
+  // More done today than today asks for: tomorrow does not ask for it again.
+  setPagesRead(cs, c.chapters[0], 10, TODAY);
+  setPagesRead(cs, c.chapters[1], 3, TODAY);
+  for (const id of ['a2', 'a3']) cs.exercises[id] = { done: { date: TODAY, rating: 'easy', minutes: null } };
+  const ahead = computePlan(c, cs, state('2026-12-22'), TODAY);
+  assert.deepEqual(names(ahead.workOn('2026-12-18')), { reading: [], exercises: [], reviews: [] });
+  assert.deepEqual(names(ahead.workOn('2026-12-19')), { reading: [['b', 4, 10]], exercises: ['B.1'], reviews: [] });
+
+  // When today is not a study day, the first study day starts where the reading stands.
+  const later = computePlan(c, cstate(['2026-12-19', '2026-12-20']), state('2026-12-22'), TODAY);
+  assert.equal(later.workOn(TODAY), null);
+  assert.deepEqual(names(later.workOn('2026-12-19')), { reading: [['a', 1, 10], ['b', 1, 5]], exercises: ['A.1', 'A.2', 'A.3'], reviews: [] });
+
+  // Without rounding, the page and the exercise a day ends in are in the next day as well.
+  const exact = computePlan(course(10, 100), cstate(days), { ...state('2026-12-22'), roundPerDay: false }, TODAY);
+  assert.deepEqual(names(exact.workOn('2026-12-19')), { reading: [['ch1', 34, 67]], exercises: ['1.4', '1.5', '1.6', '1.7'], reviews: [] });
+});
+
+test('the reviews of a coming day leave out what is reviewed today or was solved just before', () => {
+  const c = course(6, 0);
+  const days = ['2026-12-18', '2026-12-19', '2026-12-20'];
+  const cs = { ...cstate(days), reviewTarget: 1 };
+  // Five solved long ago, one solved today.
+  for (const i of [1, 2, 3, 4, 5]) cs.exercises[`e${i}`] = { done: { date: `2026-12-0${i}`, rating: 'medium', minutes: null } };
+  cs.exercises.e6 = { done: { date: TODAY, rating: 'medium', minutes: null } };
+  const plan = computePlan(c, cs, state('2026-12-22'), TODAY);
+  const labels = w => w.reviews.map(e => e.label);
+  // Six reviews over three days, two a day: the longest untouched first.
+  assert.deepEqual(labels(plan.workOn(TODAY)), ['1.1', '1.2']);
+  assert.deepEqual(labels(plan.workOn('2026-12-19')), ['1.3', '1.4']);
+  // The one solved today can be reviewed again from the day after tomorrow.
+  assert.ok(!labels(plan.workOn('2026-12-19')).includes('1.6'));
+  assert.ok(labels(plan.workOn('2026-12-20')).length === 2);
+});
