@@ -16,6 +16,29 @@ export async function deleteCourse(course) {
   }
 }
 
+/** The small "?" that explains what counts as a page. */
+export function pagesHelp() {
+  const ask = 'What counts as a page?';
+  return h('button', { class: 'help', type: 'button', title: ask, 'aria-label': ask, onclick: () => {
+    const dialog = h('dialog', {});
+    dialog.append(h('div', { class: 'dialog-body' },
+      h('h2', {}, ask),
+      h('p', {}, 'The pages of a chapter are what there is to read in it. That is often less than the number of pages in the file:'),
+      h('ul', {},
+        h('li', {}, 'In a text, such as lecture notes or a book, empty pages are not counted, and neither are pages with only ',
+          'about three sentences or less: a title page, for instance, or the last lines of a chapter.'),
+        h('li', {}, 'In slides, every single slide is counted, also an empty one.')),
+      h('p', {}, 'Pages and slides are used interchangeably: where Crammer says pages, a slide is one page.'),
+      h('p', { class: 'muted' },
+        'Page numbers are counted within the chapter: page 1 is the first page of the chapter that counts. ',
+        'If the number of a chapter is not right, change it under Edit course, or ask your agent to count again.'),
+      h('p', { class: 'dialog-foot' }, h('button', { onclick: () => dialog.close() }, 'Close'))));
+    dialog.addEventListener('close', () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+  } }, '?');
+}
+
 /**
  * Where the link of a chapter leads: a web address as it is, anything else as
  * a file in the material folder of the course ('notes/week1.pdf#page=12').

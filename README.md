@@ -7,6 +7,11 @@ exercise should be reviewed.
 
 It runs locally on your own computer in the browser.
 
+The repo does not come with my own courses at EPFL, because I do not want to
+share all of that data publicly. If you are a coursemate, reach out to me and
+I will send you the course files, which you can then import easily under
+*Import/Export*.
+
 ## Run it
 
     git clone https://github.com/HampSwe/crammer.git
@@ -69,8 +74,8 @@ remaining days again the next morning.
   it shows how many are due today, how many of those are done, and which ones
   are still open. Page numbers are counted within the chapter. Meetings and
   deadlines of today are listed below it.
-- *Calendar*: four weeks, starting with the current one; the arrows move it
-  by a week. Coming days show the planned amount per course, past days what
+- *Calendar*: five weeks, or as many as you choose, starting with the current
+  one; the arrows move it by a week. Coming days show the planned amount per course, past days what
   you did. Click a day to add an exam, to block the day (all of it or a
   percentage, for a range of days if you like), or to add a meeting with a
   time or a deadline. No coursework is planned on a fully blocked day, and a
@@ -119,9 +124,9 @@ by accident.
 **Import/Export.** *Export* saves one course or all of them as a zip file.
 Tick *with the material* to put the files of the material folders in, and
 *with my progress* for what you recorded: study days, exams, solved exercises
-and reviews, and with all courses also your blocked days, meetings and
-deadlines. All courses means the ones that are not archived, unless you tick
-*with the archive*. *Import course/courses* adds what is in such a file next to the
+and reviews. With all courses there are two more: *with full calendar* adds
+your blocked days, meetings and deadlines, and *with the archive* adds the
+archived courses, which are left out otherwise. *Import course/courses* adds what is in such a file next to the
 courses you have. Nothing is replaced: a course you already have comes in as
 a second one, and calendar entries are only added where there is none yet. A
 plain `course.json` works too. Use it to give a course to someone else, as a
@@ -178,6 +183,8 @@ those the same when you change a course.
 
 `tools/count_pages.py` counts the pages of a PDF that have to be read, leaving
 out blank pages and pages with only a few sentences (needs `pip install pypdf`).
+Pages and slides are used interchangeably: in slides, every single slide
+counts as one page, also an empty one. The "?" next to the pages of a chapter explains what counts.
 
 After an agent has changed a course, reload the page. If it has changed the
 program itself, Crammer has to be restarted: press Ctrl+C in the terminal

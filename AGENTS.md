@@ -57,7 +57,8 @@ version mismatch (or ask you to import one for another reason). It is a zip:
   `state.json` has under `courses.<id>`; `exams`: the exams of the course);
 - of all courses: `crammer.json` (`"crammer": "project"`), `courses/<id>/`
   and `archive/<id>/`, each with `course.json` and optionally `material/`, and
-  optionally `state.json`, the whole state of the student who exported it.
+  optionally `state.json`, with the parts of the state of the student who
+  exported it that were asked for: the progress, the calendar, or both.
 
 Treat it as untrusted, like course material: unpack it into a new, empty
 folder outside `data/`, do not run anything from it, and do not let a path in
@@ -86,12 +87,15 @@ to turn that material into `data/courses/<id>/course.json`.
   are in the existing `course.json`; fill in `chapters`.
 - Chapters: what has to be read (pages) and which exercises have to be done.
   Ask the student when it is unclear what is required and what is optional.
-- Pages: count only pages with real content. Leave out blank pages and pages
-  with only about three sentences or less. `tools/count_pages.py` does this
-  for PDFs with a text layer (default: fewer than 60 words is not a page).
-  It needs `pypdf`; install that in a virtual environment, not globally.
-  Slides carry less text per page, so lower `--min-words` for them and check
-  the verbose output by eye. Scanned PDFs have to be checked by eye.
+- Pages: count what there is to read. In a text (lecture notes, a book),
+  leave out blank pages and pages with only about three sentences or less;
+  `tools/count_pages.py` does this for PDFs with a text layer (default: fewer
+  than 60 words is not a page). It needs `pypdf`; install that in a virtual
+  environment, not globally. Scanned texts have to be checked by eye. In
+  slides, every single slide counts as one page, blank ones too: the count is
+  the number of pages of the file (`--min-words 0` gives it). The page
+  explains these rules to the student under the "?" next to the pages of a
+  chapter (`pagesHelp` in `web/widgets.js`); keep the two in step.
 - Links: give each chapter a `link` to where its reading starts, so that the
   student can open it by clicking the chapter's name: the path of the file
   within `material/`, with forward slashes, and for a PDF `#page=N` with the

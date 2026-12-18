@@ -46,6 +46,9 @@ button {
 }
 button:hover:not(:disabled) { background: var(--soft); }
 button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
+/* The "?" that opens an explanation. */
+button.help { width: 17px; height: 17px; padding: 0; border-radius: 50%; color: var(--muted); font-size: 11px; line-height: 15px; vertical-align: 1px; }
+button.help:hover:not(:disabled) { color: var(--fg); border-color: var(--muted); background: none; }
 button.link:hover:not(:disabled) { background: none; color: var(--fg); }
 input[type="text"], input[type="number"], input[type="date"], input[type="time"], select {
   background: transparent;
@@ -147,13 +150,17 @@ table.today .bar { height: 4px; }
 .intro ol { margin: 0 0 20px; padding-left: 20px; }
 .intro li { margin-bottom: 8px; }
 .intro-done { margin-top: 28px; }
-dialog ol { margin: 0 0 10px; padding-left: 20px; }
+dialog ol, dialog ul { margin: 0 0 10px; padding-left: 20px; }
+dialog li { margin-bottom: 4px; }
 .dialog-foot button + button { margin-left: 12px; }
 
 /* ---- dashboard: calendar ---- */
 .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .cal-head h3 { min-width: 236px; }
 .cal-head .hint { margin-left: 12px; font-size: 12px; }
+/* Starts where the days do, after the column of week numbers. */
+.cal-weeks { display: block; margin: 10px 0 0 26px; font-size: 12px; color: var(--muted); }
+.cal-weeks input { width: 44px; margin-left: 6px; text-align: right; }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .month.weeks { grid-template-columns: 26px repeat(7, minmax(0, 1fr)); }
 .month .head { color: var(--muted); font-size: 12px; padding-bottom: 4px; }
@@ -250,11 +257,13 @@ button.rename:hover:not(:disabled) { background: none; box-shadow: 0 1px 0 var(-
 .ex input[type="date"]:hover, .ex select:hover, .ex input.minutes, .ex input:focus, .ex select:focus { border-bottom-color: var(--line); }
 .ex input.minutes { width: 50px; text-align: right; }
 /* Leaving the date out: offered while the pointer or the focus is on the row. */
-.ex .nodate { font-size: 12px; visibility: hidden; }
+.ex .nodate { min-width: 50px; font-size: 12px; text-align: left; visibility: hidden; }
+.ex .undated { display: inline-grid; align-items: center; }
+.ex .undated > * { grid-area: 1 / 1; }
+.ex .undated input { visibility: hidden; }
 .ex:hover .nodate, .ex:focus-within .nodate { visibility: visible; }
 .ex .estimate { margin-left: 14px; font-size: 12px; white-space: nowrap; }
-.ex .estimate:empty, .ex .due:empty { display: none; }
-.ex .due { margin-left: 14px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+.ex .estimate:empty { display: none; }
 .legend { margin-bottom: 18px; font-size: 12px; }
 .legend b { color: var(--fg); }
 .rate { padding: 0 8px; }

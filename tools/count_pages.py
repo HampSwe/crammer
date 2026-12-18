@@ -6,7 +6,7 @@ dividers, "this page intentionally left blank") are left out.
     python tools/count_pages.py book.pdf
     python tools/count_pages.py book.pdf --pages 13-41 --pages 42-80   # one line per chapter
     python tools/count_pages.py book.pdf -v                           # verdict for every page
-    python tools/count_pages.py slides.pdf --min-words 15             # slides carry less text
+    python tools/count_pages.py slides.pdf --min-words 0              # slides: every slide counts
 
 Page numbers are positions in the PDF file (first page = 1), not the numbers
 printed on the pages. Needs pypdf:  pip install pypdf

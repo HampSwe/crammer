@@ -249,11 +249,12 @@ export async function uploadMaterial(course, files, progress) {
 
 /**
  * Where an export file is downloaded from: of the course with this id, or of
- * all courses without one, and then with the archived ones if `archive` says so.
+ * all courses without one, and then with the calendar and the archived courses
+ * if `calendar` and `archive` say so.
  */
-export const exportUrl = (courseId, material, progress, archive) =>
+export const exportUrl = (courseId, material, progress, calendar, archive) =>
   `${courseId ? `${courseUrl(courseId)}/export` : '/api/export'}?material=${material ? 1 : 0}&progress=${progress ? 1 : 0}` +
-  (courseId ? '' : `&archive=${archive ? 1 : 0}`);
+  (courseId ? '' : `&calendar=${calendar ? 1 : 0}&archive=${archive ? 1 : 0}`);
 
 /**
  * Hand an export file to the server, which adds the course or courses in it.

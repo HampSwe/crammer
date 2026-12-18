@@ -2,7 +2,7 @@
 // upload, and the editor for chapters and exercises.
 
 import { h } from './dom.js';
-import { deleteCourse } from './widgets.js';
+import { deleteCourse, pagesHelp } from './widgets.js';
 import { store, cstate, save, saveCourse, createCourse, unusedColor, uploadMaterial, shortFor } from './store.js';
 
 function newId(course, prefix) {
@@ -96,6 +96,8 @@ export function gettingStarted(course, onEdit) {
       ` in a coding agent such as Claude Code and ask it to import “${course.name}”. `,
       'It goes through the material, lists the chapters with their exercises, and counts the pages you have to read, ',
       'leaving out blank and nearly empty ones. The file ', h('code', {}, 'AGENTS.md'), ' in that folder tells it how.'),
+    h('p', {},
+      'Pages and slides are used interchangeably: when a chapter is read from slides, each slide is one page. ', pagesHelp()),
     h('p', { class: 'muted' },
       'Tip: letting an agent work in this folder is worth it in general. It can recount pages, add or correct ',
       'exercises, or estimate how much work each exercise is. Just ask it.'),
@@ -105,7 +107,8 @@ export function gettingStarted(course, onEdit) {
       'You can also simply ask the agent to start Crammer for you; it then restarts it whenever that is needed.'),
     h('h3', {}, 'Or enter it yourself'),
     h('p', {},
-      'Add the chapters with their page counts and exercises by hand. You can adjust an imported course the same way.'),
+      'Add the chapters with their page counts and exercises by hand. For slides, the page count is the number of slides. ',
+      'You can adjust an imported course the same way.'),
     h('p', {}, h('button', { onclick: onEdit }, 'Edit course')));
 }
 
@@ -235,6 +238,9 @@ export function courseEditor(course, { changed, done }) {
         'An agent working in ', h('code', {}, store.root), ' can turn the material into chapters and exercises for you. ',
         'Reload this page after it has changed the course.'),
       h('h3', {}, 'Chapters and exercises'),
+      h('p', { class: 'muted' },
+        'Give each chapter the number of pages there are to read. Pages and slides are used interchangeably: ',
+        'for slides, that is the number of slides. ', pagesHelp()),
       h('p', { class: 'muted' },
         'A chapter can link to its material: a file in the material folder, such as ', h('code', {}, 'notes/week1.pdf#page=12'),
         ' to open a PDF at page 12, or a web address. Its name on the course page then opens it. ',

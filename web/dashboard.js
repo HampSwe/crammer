@@ -11,7 +11,8 @@ const BLOCK_TYPES = [['rest', 'rest'], ['mock', 'mock exam prep'], ['other', 'ot
 const EVENT_KINDS = { meeting: 'Meeting', deadline: 'Deadline', other: 'Other' };
 const EVENT_HINTS = { meeting: 'e.g. Study group', deadline: 'e.g. Hand in exercise sheet 5', other: 'What is it?' };
 
-const WEEKS = 4; // rows in the calendar
+const WEEKS = 5; // rows in the calendar, unless the student chose another number
+const MAX_WEEKS = 26;
 const CHART_DAYS = 28; // how far back the charts of finished work go
 let weekOffset = 0; // the top row of the calendar, in weeks from the current week
 
@@ -57,7 +58,7 @@ export function renderDashboard(root) {
         h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, course.name)),
       h('td', {}, exam
         ? [exam.name && `${exam.name}, `, D.short(exam.date), h('div', { class: 'muted' }, D.inDays(D.diffDays(today, exam.date)))]
-        : h('span', { class: 'muted' }, '—')),
+        : h('span', { class: 'muted' }, 'not set — click its day in the calendar to add it')),
       // The days picked for this course that are still to come before the exam and are not blocked.
       h('td', {}, !exam ? h('span', { class: 'muted' }, '—')
         : plan.days.length ? [daysLeft(plan), plan.days[0] !== today && h('div', { class: 'muted' }, `next ${D.short(plan.days[0])}`)]
@@ -184,7 +185,8 @@ export function renderDashboard(root) {
   };
   const step = n => () => { weekOffset += n; redraw(); };
   const month = d => `${D.monthName(+d.slice(5, 7) - 1)} ${d.slice(0, 4)}`;
-  const last = D.addDays(top, WEEKS * 7 - 1);
+  const weeks = Number.isInteger(state.calendarWeeks) ? Math.min(MAX_WEEKS, Math.max(1, state.calendarWeeks)) : WEEKS;
+  const last = D.addDays(top, weeks * 7 - 1);
   const months = month(top) === month(last) ? month(top)
     : top.slice(0, 4) === last.slice(0, 4) ? `${D.monthName(+top.slice(5, 7) - 1)} – ${month(last)}`
     : `${month(top)} – ${month(last)}`;
@@ -196,7 +198,15 @@ export function renderDashboard(root) {
       h('button', { onclick: () => { weekOffset = 0; redraw(); }, title: 'Start at this week again' }, 'today'),
       h('button', { onclick: step(1), title: 'One week later' }, '↓'),
       h('span', { class: 'muted hint' }, 'Click a day to add an exam, a meeting or a deadline, or to block it. Past days show what you did, coming days what is planned.')),
-    h('div', { class: 'big' }, weeksGrid(top, WEEKS, cell)));
+    h('div', { class: 'big' }, weeksGrid(top, weeks, cell)),
+    h('label', { class: 'cal-weeks' }, 'How many weeks to display?',
+      h('input', { type: 'number', min: 1, max: MAX_WEEKS, step: 1, value: weeks,
+        onchange: e => {
+          const n = Math.round(Number(e.target.value));
+          state.calendarWeeks = n >= 1 ? Math.min(MAX_WEEKS, n) : WEEKS;
+          save();
+          redraw();
+        } })));
 
   root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection, doneSection));
 

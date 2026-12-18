@@ -391,17 +391,21 @@ def export_course(out, folder, with_material, with_progress):
             archive.writestr("progress.json", json.dumps(kept, indent=1, ensure_ascii=False))
 
 
-def export_all(out, with_material, with_progress, with_archive):
+def export_all(out, with_material, with_progress, with_calendar, with_archive):
     """
-    Write all courses as an export file: courses/<id>/, with the archive also
-    archive/<id>/, and with the progress state.json as it is, which also has
-    the calendar.
+    Write all courses as an export file: courses/<id>/ and, with the archive,
+    archive/<id>/. state.json in it has what was asked for of the state: the
+    progress (per course, with the exams), the calendar (exams, blocked days,
+    meetings and deadlines), or both.
     """
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         archive.writestr("crammer.json", json.dumps(stamp("project"), indent=1))
-        if with_progress:
+        if with_progress or with_calendar:
             with LOCK:
-                archive.writestr("state.json", STATE.read_bytes() if STATE.exists() else b'{"rev": 0}')
+                state = load_state()
+            keys = ["courseOrder", "exams"] + ["courses"] * with_progress + ["blocked", "events"] * with_calendar
+            kept = {key: state[key] for key in keys if key in state}
+            archive.writestr("state.json", json.dumps(kept, indent=1, ensure_ascii=False))
         for parent in (COURSES, ARCHIVE) if with_archive else (COURSES,):
             for folder in sorted(parent.iterdir()) if parent.is_dir() else []:
                 if (folder / "course.json").is_file():
@@ -610,6 +614,8 @@ def read_import(upload, staging):
             if (folder / "course.json").is_file():
                 kept = state and {"progress": state["courses"].get(folder.name),
                                   "exams": [e for e in state["exams"] if e["courseId"] == folder.name]}
+                if kept and kept["progress"] is None and not kept["exams"]:
+                    kept = None  # nothing was recorded for this course, or it was not exported
                 found.append(one(folder, read_json(folder / "course.json"), kept, name == "archive", folder.name))
     # In the order they had: that of the tabs, then by age.
     order = state["courseOrder"] if state else []
@@ -666,7 +672,8 @@ def import_file(upload, work):
             for item in found:
                 kept = item["kept"]
                 if isinstance(kept, dict):
-                    state.setdefault("courses", {})[item["id"]] = clean_progress(kept.get("progress"))
+                    if isinstance(kept.get("progress"), dict):
+                        state.setdefault("courses", {})[item["id"]] = clean_progress(kept["progress"])
                     exams = kept["exams"] if isinstance(kept.get("exams"), list) else []
                     state.setdefault("exams", []).extend(e for e in (clean_exam(e, item["id"]) for e in exams) if e)
             if given is not None:
@@ -690,7 +697,7 @@ def import_file(upload, work):
             write_state(state)
     return {
         "courses": [{"id": item["id"], "name": item["course"]["name"], "archived": item["archived"]} for item in found],
-        "progress": any(isinstance(item["kept"], dict) for item in found),
+        "progress": any(isinstance(item["kept"], dict) and isinstance(item["kept"].get("progress"), dict) for item in found),
         "calendar": calendar,
         "skipped": skipped,
     }
@@ -819,7 +826,8 @@ class Handler(BaseHTTPRequestHandler):
                 if folder:
                     export_course(out, folder, with_material, with_progress)
                 else:
-                    export_all(out, with_material, with_progress, query.get("archive", ["0"])[0] == "1")
+                    export_all(out, with_material, with_progress,
+                               query.get("calendar", ["0"])[0] == "1", query.get("archive", ["0"])[0] == "1")
             except (OSError, ValueError) as e:
                 return self.fail(500, f"Could not make the export: {e}")
             size = out.tell()

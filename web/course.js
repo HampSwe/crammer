@@ -4,7 +4,7 @@ import * as D from './dates.js';
 import { computePlan, pagesRead, setPagesRead, blockedShare, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
-import { meters, pagesText, chapterHref, daysLeft } from './widgets.js';
+import { meters, pagesText, chapterHref, daysLeft, pagesHelp } from './widgets.js';
 
 let editingId = null; // the course whose editor is open
 
@@ -52,7 +52,6 @@ export function renderCourse(root, course) {
     for (const [id, el] of rowEls) {
       const { ex } = exercises.get(id);
       el.querySelector('.estimate')?.replaceWith(estimate(ex));
-      el.querySelector('.due')?.replaceWith(due(ex));
     }
   }
 
@@ -77,13 +76,6 @@ export function renderCourse(root, course) {
       class: 'estimate muted',
       title: 'Estimated difficulty and amount of computation, 1–10 relative to the other exercises in this course',
     }, `D${ex.estimate.difficulty} C${ex.estimate.computation}`, minutes != null && ` · ~${D.duration(minutes)}`);
-  }
-
-  /** Marks an exercise that is among today's reviews; clicking the mark records the review. */
-  function due(ex) {
-    if (!plan.today.review.includes(ex)) return h('span', { class: 'due' });
-    return h('button', { class: 'due', title: 'One of today\'s reviews. Click when you have reviewed it.',
-      onclick: () => pick({ id: ex.id, kind: 'review' }) }, 'review today');
   }
 
   function redrawRow(id) {
@@ -178,13 +170,17 @@ export function renderCourse(root, course) {
 
     // The date of a solved exercise or of a review. It can be left out; what has no
     // date is not in the statistics per day.
+    // Without a date, the words stand where the date would: an unseen date field
+    // under them keeps its width, so that what follows stays in line with the rows above.
     const dateField = (entry, what) => (entry.date
       ? [h('input', { type: 'date', value: entry.date, max: today, title: `Date ${what}`,
           onchange: e => { entry.date = e.target.value || null; update(); if (!entry.date) redrawRow(ex.id); } }),
         h('button', { class: 'link nodate', title: 'Leave the date out. It is then not counted in the statistics per day.',
           onclick: () => { entry.date = null; update(); redrawRow(ex.id); } }, 'no date')]
-      : [h('span', { class: 'muted', title: 'Not counted in the statistics per day' }, 'no date'),
-        h('button', { class: 'link', title: 'Give it a date: today, which you can change',
+      : [h('span', { class: 'undated' },
+          h('input', { type: 'date', value: today, max: today, disabled: true, tabIndex: -1, 'aria-hidden': 'true' }),
+          h('span', { class: 'muted', title: 'Not counted in the statistics per day' }, 'no date')),
+        h('button', { class: 'link nodate', title: 'Give it a date: today, which you can change',
           onclick: () => { entry.date = today; update(); redrawRow(ex.id); } }, 'add date')]);
 
     const parts = [
@@ -194,7 +190,7 @@ export function renderCourse(root, course) {
         : h('span', { class: 'name' },
             h('button', { class: 'rename', title: 'Click to rename', onclick: () => startRename(ex) },
               h('b', {}, ex.label), ex.title && ` ${ex.title}`),
-            estimate(ex), due(ex)),
+            estimate(ex)),
     ];
     if (asking === 'done') parts.push(h('span', { class: 'ask' }, h('span', { class: 'muted' }, 'How did it go?'), choices(finish)));
     if (done) {
@@ -246,7 +242,8 @@ export function renderCourse(root, course) {
             h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch), title: 'Pages you have read',
               onchange: e => { e.target.value = setPagesRead(cs, ch, e.target.value, today); changed(); updateChapter(ch); } }),
             ` of ${ch.pages} pages read`),
-          left)),
+          left,
+          pagesHelp())),
       ch.exercises.length > 0 && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Exercises', solved),
         h('div', { class: 'list' }, ch.exercises.map(ex => rowEls.get(ex.id)))),
