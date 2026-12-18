@@ -3,11 +3,11 @@
 With the help of a coding agent, Crammer counts the pages and lists the
 exercises of your courses automatically from your course material, so that you know exactly what to do each day. It also has more advanced features, such as taking
 the difficulty of the exercises into account and working out when each
-exercise should be reviewed. The goal is that this tool should be dynamic: let your agent edit it however you like!
+exercise should be reviewed.
 
 ![The page of a course in Crammer: its chapters with what to read and the exercises to solve, and the plan with the study days beside them](docs/screenshot.png)
 
-Crammer runs locally in the browser.
+Crammer runs locally in the browser. The goal is that this tool should be dynamic: let your agent edit it however you like!
 
 The repository does not come with my own courses at EPFL, because I do not want to
 share all of that data publicly. If you are a coursemate, reach out to me and
