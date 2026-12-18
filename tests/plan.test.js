@@ -255,7 +255,7 @@ test('the least reviewed exercises come first, the longest untouched before the 
   assert.deepEqual(labels(plan), ['1.2', '1.3', '1.4']);   // not 1.1 (reviewed), not 1.8 (solved today)
 });
 
-test('an exercise is not reviewed the day after, unless the exam is close', () => {
+test('an exercise is not reviewed the day after, however close the exam is', () => {
   const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
   cs.reviewTarget = 1;
   solved(cs, 8);                                           // solved on the 11th to the 18th
@@ -263,7 +263,7 @@ test('an exercise is not reviewed the day after, unless the exam is close', () =
   assert.deepEqual(labels(far), ['1.1', '1.2', '1.3', '1.4']);       // 10 over 3 days; 1.7 (yesterday) would not be asked for
   cs.reviewTarget = 3;
   assert.equal(computePlan(course(), cs, state('2027-01-15'), TODAY).today.reviewsQuota, 6);  // 1.1 to 1.6: solved two days ago or longer
-  assert.equal(computePlan(course(), cs, state('2026-12-22'), TODAY).today.reviewsQuota, 7);  // the exam is close: yesterday's too
+  assert.equal(computePlan(course(), cs, state('2026-12-22'), TODAY).today.reviewsQuota, 6);  // the same with the exam close
 });
 
 test('balanced reviewing: hard ones more often, and a mix of old and recent', () => {
@@ -277,14 +277,14 @@ test('balanced reviewing: hard ones more often, and a mix of old and recent', ()
   assert.equal(reviewsNeeded(cs, undefined), 2);
   assert.equal(reviewsNeeded({ reviewTarget: 1, reviewSmart: true }, { done: { rating: 'easy' } }), 1);
 
-  // Old easy ones, one old hard one, and two from yesterday of which one was hard.
+  // Old easy ones, one old hard one, and two from two days ago of which one was hard.
   const at = (id, date, rating) => { cs.exercises[id] = { done: { date, rating, minutes: null } }; };
   at('e1', '2026-12-01', 'easy');
   at('e2', '2026-12-01', 'easy');
   at('e3', '2026-12-02', 'hard');
   at('e4', '2026-12-03', 'easy');
-  at('e5', '2026-12-17', 'medium');
-  at('e6', '2026-12-17', 'hard');
+  at('e5', '2026-12-16', 'medium');
+  at('e6', '2026-12-16', 'hard');
   const big = { ...course(30), id: 'c' };
   const plan = computePlan(big, cs, state('2026-12-22'), TODAY);
   assert.equal(plan.today.reviewsQuota, 6);

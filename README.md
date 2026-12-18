@@ -1,8 +1,10 @@
-<p align="center">
-  <img src="web/logo.svg" width="72" alt="The Crammer logo: an open book">
-</p>
+# <img src="web/logo.svg" width="38" alt=""> Crammer
 
-# Crammer
+With the help of a coding agent, Crammer counts the pages and lists the
+exercises of your courses automatically from your course material, so setting
+it up takes little work. It also has more advanced features, such as taking
+the difficulty of the exercises into account and working out when each
+exercise should be reviewed.
 
 Before an exam you have a number of pages to read and a number of exercises
 to solve. Crammer divides what is left over the days you have set aside, and
@@ -103,8 +105,7 @@ work. Normally the exercises reviewed least come first. *Balance by how it
 went* also uses your ratings: easy exercises get one review less, hard and
 unsolved ones one more, and each day mixes exercises that have waited long
 with a few recent ones. An exercise comes up two days after you solved or
-last reviewed it at the earliest (the day after, in the last week before the
-exam).
+last reviewed it at the earliest.
 
 **Effort estimates** are off by default. A course can carry an estimate for
 each exercise: difficulty and amount of computation, each 1–10 relative to
@@ -124,7 +125,8 @@ by accident.
 Tick *with the material* to put the files of the material folders in, and
 *with my progress* for what you recorded: study days, exams, solved exercises
 and reviews, and with all courses also your blocked days, meetings and
-deadlines. *Import course/courses* adds what is in such a file next to the
+deadlines. All courses means the ones that are not archived, unless you tick
+*with the archive*. *Import course/courses* adds what is in such a file next to the
 courses you have. Nothing is replaced: a course you already have comes in as
 a second one, and calendar entries are only added where there is none yet. A
 plain `course.json` works too. Use it to give a course to someone else, as a

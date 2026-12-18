@@ -377,9 +377,9 @@ export function renderCourse(root, course) {
       target > 0 && check('reviewSmart', 'Balance by how it went'),
       target > 0 && h('p', { class: 'muted' }, cs.reviewSmart
         ? 'Exercises that went easily get one review less, hard and unsolved ones one more. Each day mixes exercises that have waited long with a few recent ones, the hardest first.'
-        : 'Each day asks for the exercises reviewed least so far, the longest untouched first. Balancing also looks at how each one went.'),
+        : 'Each day asks for the exercises reviewed least so far, the longest untouched first. Selecting Balancing instead looks at how each one went.'),
       target > 0 && h('p', { class: 'muted' },
-        'An exercise comes up two days after you solved or last reviewed it at the earliest; in the last week before the exam, the day after.'));
+        'An exercise comes up two days after you solved or last reviewed it at the earliest.'));
 
     const any = [...exercises.values()].some(({ ex }) => ex.estimate);
     const estimates = h('div', { class: 'settings' },

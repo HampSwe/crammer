@@ -3,7 +3,7 @@ import { store, settled, exportUrl, importFile } from './store.js';
 
 // What was chosen for an export stays as it is while the page is drawn again.
 // `course` is the id of a course, or '' for all courses.
-const choice = { course: '', material: true, progress: false };
+const choice = { course: '', material: true, progress: false, archive: false };
 
 /** Start the download of an export file, once everything on its way to the server is there. */
 async function download(url) {
@@ -61,13 +61,15 @@ export function renderTransfer(root, note = null) {
     courses.length
       ? h('p', { class: 'fields' },
           select([['', 'All courses'], ...courses.map(c => [c.id, c.archived ? `${c.name} (archived)` : c.name])],
-            choice.course, v => { choice.course = v; }, { 'aria-label': 'What to export' }),
+            choice.course, v => { choice.course = v; draw(note); }, { 'aria-label': 'What to export' }),
           check('material', 'with the material'),
           check('progress', 'with my progress'),
-          h('button', { onclick: () => download(exportUrl(choice.course, choice.material, choice.progress)) }, 'Export'))
+          // All courses are the ones that are not archived, unless this is ticked.
+          choice.course === '' && check('archive', 'with the archive'),
+          h('button', { onclick: () => download(exportUrl(choice.course, choice.material, choice.progress, choice.archive)) }, 'Export'))
       : h('p', {}, 'There is no course to export yet.'),
     h('p', { class: 'muted' },
-      'Saves one course, or all of them (the archived ones too), as a zip file with the chapters and exercises. ',
+      'Saves one course, or all of them, as a zip file with the chapters and exercises. All courses leaves out the archived ones unless you tick the archive. ',
       'Tick what else goes in: the files in the material folders, and your progress, which is your study days, exams, ',
       'solved exercises and reviews, and with all courses also your blocked days, meetings and deadlines. ',
       'Use it to give courses to someone else, as a backup, or to move to another computer.'),

@@ -391,17 +391,18 @@ def export_course(out, folder, with_material, with_progress):
             archive.writestr("progress.json", json.dumps(kept, indent=1, ensure_ascii=False))
 
 
-def export_all(out, with_material, with_progress):
+def export_all(out, with_material, with_progress, with_archive):
     """
-    Write all courses as an export file: courses/<id>/ and archive/<id>/, and with
-    the progress state.json as it is, which also has the calendar.
+    Write all courses as an export file: courses/<id>/, with the archive also
+    archive/<id>/, and with the progress state.json as it is, which also has
+    the calendar.
     """
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         archive.writestr("crammer.json", json.dumps(stamp("project"), indent=1))
         if with_progress:
             with LOCK:
                 archive.writestr("state.json", STATE.read_bytes() if STATE.exists() else b'{"rev": 0}')
-        for parent in (COURSES, ARCHIVE):
+        for parent in (COURSES, ARCHIVE) if with_archive else (COURSES,):
             for folder in sorted(parent.iterdir()) if parent.is_dir() else []:
                 if (folder / "course.json").is_file():
                     add_course(archive, folder, f"{parent.name}/{folder.name}/", with_material)
@@ -818,7 +819,7 @@ class Handler(BaseHTTPRequestHandler):
                 if folder:
                     export_course(out, folder, with_material, with_progress)
                 else:
-                    export_all(out, with_material, with_progress)
+                    export_all(out, with_material, with_progress, query.get("archive", ["0"])[0] == "1")
             except (OSError, ValueError) as e:
                 return self.fail(500, f"Could not make the export: {e}")
             size = out.tell()

@@ -91,9 +91,8 @@ export function timeModel(course, cs) {
 const FEEL_WEIGHT = { easy: 1, medium: 2, neutral: 2, hard: 3, unsolved: 4 };
 const RECENT_DAYS = 3;
 // An exercise is left alone for this many days after it was solved or reviewed,
-// so that a review is not a repeat of the day before. In the last days before
-// the exam there is no time for that.
-const REVIEW_GAP = 2, LAST_DAYS = 6;
+// so that a review is not a repeat of the day before.
+const REVIEW_GAP = 2;
 
 /** How a solved exercise went the last time it was touched: its last review, else when it was solved. */
 const lastFeel = st => st.reviews?.at(-1)?.feel ?? st.done.rating;
@@ -175,7 +174,6 @@ export function computePlan(course, cs, state, today) {
   }
   readToday = Math.max(0, readToday);
 
-  const reviewGap = exam && diffDays(today, exam.date) > LAST_DAYS ? REVIEW_GAP : 1;
   const remaining = [], doneToday = [], reviewable = [];
   let total = 0, done = 0, unsolved = 0, minutesLogged = 0;
   let reviews = 0, reviewed = 0, reviewedToday = 0;
@@ -195,7 +193,7 @@ export function computePlan(course, cs, state, today) {
     if (need) reviewedToday += (st.reviews || []).filter(r => r.date === today).length;
     // Not what was solved or reviewed today, or only just before.
     const touched = lastTouched(st);
-    if (n < need && (!touched || diffDays(touched, today) >= reviewGap)) reviewable.push({ ex, st, n, touched, i: total });
+    if (n < need && (!touched || diffDays(touched, today) >= REVIEW_GAP)) reviewable.push({ ex, st, n, touched, i: total });
   }
   const predicted = remaining.map(model.predict);
   const minutesLeft = remaining.length && predicted.every(m => m != null) ? sum(predicted) : null;
