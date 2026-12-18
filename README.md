@@ -1,6 +1,6 @@
 # <sub><img src="web/logo.svg" width="36" alt=""></sub> Crammer
 
-With the help of a coding agent, Crammer automatically counts the pages to read and the exercises to practice from your course material to prepare for an exam. You then enter which days you want to study for the exam, and Crammer generates a personal schedule for what you should study each day. When allocating time for the exercises in a given day, it estimates the difficulty of each exercise to create an optimal schedule. It also calculates when different material should be reviewed.
+With the help of a coding agent, Crammer goes through your course material and counts the pages you have to read and the exercises you have to solve before an exam. You then enter which days you want to study for the exam, and Crammer generates a personal schedule for what you should study each day. When allocating time for the exercises in a given day, it estimates the difficulty of each exercise to create an optimal schedule. It also calculates when different material should be reviewed.
 
 ![The page of a course in Crammer: its chapters with what to read and the exercises to solve, and the plan with the study days beside them](docs/screenshot.png)
 
