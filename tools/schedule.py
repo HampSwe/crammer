@@ -287,9 +287,10 @@ def render(schedule):
 * {{ box-sizing: border-box; }}
 body {{ margin: 0; font: 10.5pt/1.45 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; }}
 h1 {{ margin: 0; font-size: 17pt; letter-spacing: -0.01em; }}
-.date {{ margin: 0.5mm 0 7mm; color: #555; }}
+.head {{ display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6mm; }}
+.date {{ color: #555; }}
 h2 {{ margin: 8mm 0 1mm; font-size: 10.5pt; break-after: avoid; }}
-.date + h2 {{ margin-top: 0; }}
+.head + h2 {{ margin-top: 0; }}
 table.overview th {{ padding: 1mm 0 1.6mm; text-align: left; font-size: 9pt; font-weight: 400; color: #555; }}
 table.overview td {{ padding: 1.8mm 0; width: 19%; }}
 table.overview td:first-child {{ width: 43%; }}
@@ -311,8 +312,7 @@ a {{ color: inherit; text-decoration: none; }}
 .box {{ display: inline-block; width: 3.1mm; height: 3.1mm; margin-right: 2.5mm; border: 0.25mm solid #555; border-radius: 0.4mm; vertical-align: -0.4mm; text-indent: 0; }}
 .none {{ margin-top: 1mm; color: #777; }}
 </style></head><body>
-<h1>Schedule</h1>
-<div class="date">{esc(long_date(day))}</div>
+<div class="head"><h1>Schedule</h1><div class="date">{esc(long_date(day))}</div></div>
 {overview}
 <table>{"".join(rows)}</table>
 {left_html}

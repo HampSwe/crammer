@@ -1,6 +1,6 @@
 # <sub><img src="web/logo.svg" width="36" alt=""></sub> Crammer
 
-With the help of a coding agent, Crammer automatically counts the pages to read and the exercises to practice from your course material to prepare for an exam. You then enter which days you want to study for the exam, and Crammer generates a personal schedule for what you should study each day. When allocating time for the exercises in a given day, it estimates the difficulty of each exercise to create an optimal schedule. It also works out when different material should be reviewed.
+With the help of a coding agent, Crammer automatically counts the pages to read and the exercises to practice from your course material to prepare for an exam. You then enter which days you want to study for the exam, and Crammer generates a personal schedule for what you should study each day. When allocating time for the exercises in a given day, it estimates the difficulty of each exercise to create an optimal schedule. It also calculates when different material should be reviewed.
 
 ![The page of a course in Crammer: its chapters with what to read and the exercises to solve, and the plan with the study days beside them](docs/screenshot.png)
 
@@ -8,7 +8,7 @@ An example of a generated schedule:
 
 <img src="docs/schedule.png" width="640" alt="A schedule for one day: blocks for reading, exercises and reviewing per course, with lunch and dinner between them, and in each block what to read and which exercises to do">
 
-The repository does not come with my own courses at EPFL, because I do not want to
+Note: the repository does not come with my own courses at EPFL, because I do not want to
 share all of that data publicly. If you are a coursemate, reach out to me and
 I will send you the course files, which you can then import easily under
 *Import/Export*.

@@ -165,7 +165,7 @@ table.sched .of { margin-left: 10px; }
   html.printing body > :not(#print) { display: none !important; }
   html.printing #print { display: block; padding: 0; }
   #print h1 { margin: 0; font-size: 22px; }
-  #print > p { margin-bottom: 18px; }
+  #print .print-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
   #print li.done { color: inherit; text-decoration: none; }
   #print h4 { margin: 0 0 4px; }
   #print .sched-overview { margin-bottom: 26px; border-bottom: 1px solid var(--line); }

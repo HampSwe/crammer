@@ -157,7 +157,8 @@ function overview(schedule) {
 
 /** Print one schedule: a copy of it is the only thing on the page while it is printed. */
 function printSchedule(schedule, title) {
-  const copy = h('div', { id: 'print' }, h('h1', {}, 'Schedule'), h('p', { class: 'muted' }, title), overview(schedule), scheduleView(schedule));
+  const head = h('div', { class: 'print-head' }, h('h1', {}, 'Schedule'), h('div', { class: 'muted' }, title));
+  const copy = h('div', { id: 'print' }, head, overview(schedule), scheduleView(schedule));
   const done = () => {
     document.documentElement.classList.remove('printing');
     copy.remove();
