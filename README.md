@@ -27,7 +27,7 @@ Linear Algebra course to try things out with.
 ## Open the folder with a coding agent
 
 Crammer works on its own, but it is at its best when you also open this
-folder in a coding agent such as Claude Code:
+folder in a coding agent such as Claude Code or Codex:
 
 - **It fills in your courses.** Download the material of a course (on Moodle,
   *Download course content* gives you one .zip), upload it on the page of the
