@@ -1,6 +1,6 @@
 {
-  "id": "example-linear-algebra",
-  "name": "Linear Algebra (example)",
+  "id": "linear-algebra",
+  "name": "Linear Algebra",
   "short": "LA",
   "color": "#ff0000",
   "chapters": [

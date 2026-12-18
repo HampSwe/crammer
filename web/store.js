@@ -32,7 +32,7 @@ export function moveCourse(id, beforeId) {
   sortCourses();
 }
 
-/** 'Linear Algebra (example)' -> 'LA' */
+/** 'Linear Algebra' -> 'LA' */
 export const shortFor = name => name.split(/\s+/).slice(0, 3).map(w => w[0]).join('').toUpperCase();
 
 /** Black or white, whichever reads better on the given '#rrggbb' background. */

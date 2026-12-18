@@ -16,8 +16,8 @@ It runs locally on your own computer in the browser.
 This needs Python 3.9 or newer and nothing else. It opens
 http://localhost:8377 in your browser. Everything you enter is saved right
 away in the `data/` folder next to `server.py`, so you can close the browser
-or stop the server (Ctrl+C) whenever you like. On the first run there is an
-example course to try things out with.
+or stop the server (Ctrl+C) whenever you like. On the first run there is a
+Linear Algebra course to try things out with.
 
 ## Open the folder with a coding agent
 
