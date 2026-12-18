@@ -4,7 +4,7 @@ import * as D from './dates.js';
 import { computePlan, pagesRead, setPagesRead, blockedShare, reviewTarget, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
-import { meters, pagesText, chapterHref, materialHref, exerciseLabels, daysLeft, pagesHelp } from './widgets.js';
+import { meters, pagesText, chapterHref, materialHref, exerciseLabels, daysLeft, pagesHelp, decimalBox } from './widgets.js';
 
 let editingId = null; // the course whose editor is open
 
@@ -418,10 +418,10 @@ export function renderCourse(root, course) {
       h('h3', {}, 'Reviewing'),
       h('p', {}, 'How many times should each exercise be reviewed before the exam?'),
       h('label', {},
-        h('input', { type: 'number', class: 'count', 'data-key': 'reviewTarget', min: 0, max: 9, step: 0.1, value: target, 'aria-label': 'Reviews per exercise',
+        decimalBox({ class: 'count', 'data-key': 'reviewTarget', min: 0, max: 9, step: 0.1, value: target, 'aria-label': 'Reviews per exercise',
           title: 'Need not be a whole number: 1.5 reviews half of the exercises once and half of them twice',
-          onchange: e => {
-            cs.reviewTarget = Math.max(0, Math.min(9, Math.round(+e.target.value * 10) / 10 || 0));
+          onchange: n => {
+            cs.reviewTarget = n;
             changed();
             refocus('reviewTarget');
           } }),

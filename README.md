@@ -269,6 +269,6 @@ step. The planning lives in `web/plan.js`.
 
 ## Contribution
 
-Created by Hampus Serneke for studies at EPFL.
+Created by Hampus Serneke for studies at EPFL (instead of studying).
 
 Please feel free to contribute, or give the repo a star!

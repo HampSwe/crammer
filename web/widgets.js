@@ -117,6 +117,44 @@ export function daysLeft(plan) {
   }, `${free} left`);
 }
 
+/**
+ * A box for a number that need not be whole. It is not an input of the type "number": a browser
+ * shows that one as its own language writes numbers (0,5 in Swedish), whatever the language of
+ * the page, and here it is 0.5 everywhere. A comma that is typed is read as the point. The arrow
+ * keys and the two small arrows in the box go one `step` up or down. `onchange` gets the number.
+ */
+export function decimalBox({ value, min, max, step, onchange, ...attrs }) {
+  const digits = (String(step).split('.')[1] || '').length;
+  const clean = n => Math.max(min, Math.min(max, +(Math.round(n / step) * step).toFixed(digits)));
+  const read = () => {
+    const n = parseFloat(input.value.trim().replace(',', '.'));
+    return Number.isFinite(n) ? n : value; // not a number: what it was
+  };
+  const set = n => {
+    const next = clean(n);
+    input.value = String(next);
+    input.setAttribute('aria-valuenow', next);
+    if (next === value) return;
+    value = next;
+    onchange(next);
+  };
+  const go = dir => set(read() + dir * step);
+  const input = h('input', {
+    type: 'text', inputmode: 'decimal', autocomplete: 'off', role: 'spinbutton', ...attrs,
+    'aria-valuemin': min, 'aria-valuemax': max, 'aria-valuenow': value, value: String(value),
+    onchange: () => set(read()),
+    onkeydown: e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      go(e.key === 'ArrowUp' ? 1 : -1);
+    },
+  });
+  // Not in the order of the tab key: the arrow keys do the same. The focus stays where it is.
+  const arrow = (dir, label) => h('button', { type: 'button', class: dir > 0 ? 'up' : 'down', tabindex: -1, 'aria-label': label,
+    onmousedown: e => e.preventDefault(), onclick: () => go(dir) });
+  return h('span', { class: 'stepper' }, input, arrow(1, `${step} more`), arrow(-1, `${step} less`));
+}
+
 /** One row of progress: a name, a bar in the course colour and the figure. */
 function meter(name, done, total, color) {
   const share = total ? Math.min(1, done / total) : 0;
@@ -143,6 +181,16 @@ export function meters(course, totals) {
     totals.pages > 0 && meter(unit(course) === 'slides' ? 'Slides' : 'Pages', totals.read, totals.pages, course.color),
     totals.exercises > 0 && meter('Exercises', totals.done, totals.exercises, course.color),
     totals.reviews > 0 && meter('Reviews', totals.reviewed, totals.reviews, course.color));
+}
+
+/**
+ * What a study day asks for, from `perDay` of a plan: one line for each row that `meters`
+ * shows, so that the two stand side by side. A line is empty when nothing of it is left.
+ */
+export function rates(totals, perDay) {
+  const line = what => h('span', {}, perDay[what] > 0 ? String(perDay[what]) : '\u00a0');
+  return h('div', { class: 'rates' },
+    totals.pages > 0 && line('pages'), totals.exercises > 0 && line('exercises'), totals.reviews > 0 && line('reviews'));
 }
 
 /** '1. Vectors p. 13–22; 2. Systems p. 1–2' for the page ranges of a plan. */

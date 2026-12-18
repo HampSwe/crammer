@@ -3,7 +3,7 @@ import { store, cstate, save, saveCourse, textOn, SUGGESTED, unit } from './stor
 import * as D from './dates.js';
 import { computePlan, activity, blockedShare } from './plan.js';
 import { weeksGrid } from './calendar.js';
-import { meters, pagesText, daysLeft, exerciseLabels } from './widgets.js';
+import { meters, rates, pagesText, daysLeft, exerciseLabels } from './widgets.js';
 import { dailyBars } from './chart.js';
 import { scheduleSection } from './schedule.js';
 
@@ -66,7 +66,9 @@ export function renderDashboard(root) {
         : h('span', { class: plan.problem === 'no-days' ? 'problem' : 'muted' },
             'none left — go to the ', h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, 'course page'),
             ' and choose the days you want to study')),
-      h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')));
+      h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')),
+      // Beside each bar what a study day asks for: today's share on a study day, else that of the next one.
+      h('td', {}, plan.perDay && (totals.pages || totals.exercises) ? rates(totals, plan.perDay) : h('span', { class: 'muted' }, '—')));
   };
   const blockedToday = state.blocked[today];
   const labels = exerciseLabels;
@@ -105,7 +107,7 @@ export function renderDashboard(root) {
     h('h2', {}, 'Courses'),
     courses.length
       ? h('table', { class: 'today courses' },
-          h('thead', {}, h('tr', {}, ['Course', 'Next exam', 'Study days', 'Progress'].map(t => h('th', {}, t)))),
+          h('thead', {}, h('tr', {}, ['Course', 'Next exam', 'Study days', 'Progress', 'To do per day'].map(t => h('th', {}, t)))),
           h('tbody', {}, rows.map(courseRow)))
       : h('p', { class: 'muted' }, 'No courses yet.'),
     h('p', { class: 'add-course' }, h('button', { onclick: () => { location.hash = '#/new'; } }, 'Add course')),
