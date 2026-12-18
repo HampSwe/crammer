@@ -27,6 +27,11 @@ browser (Edge, Chrome, Chromium, Brave) if it finds one; set CRAMMER_BROWSER
 to the path of one to choose. Without such a browser the schedule is still
 made, and the student can print it from the page.
 
+In the PDF, an exercise or a reading that knows its place in the material is a
+link to it. A file in material/ is opened through the server (at "base" of the
+schedule, the address the page used; http://localhost:8377 without it), so
+such a link works while Crammer is running.
+
 Only the standard library is used.
 """
 
@@ -41,6 +46,7 @@ import sys
 import tempfile
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 KINDS = {"read": "Read", "exercise": "Exercise", "study": "Study", "review": "Review", "lunch": "Lunch", "dinner": "Dinner", "break": "Break",
@@ -169,6 +175,18 @@ def fill(schedule, data):
 
 # ---- the page to print ----
 
+def material_href(base, cid, link):
+    """The address of a link of a course, as the page makes it: a web address as it is, a file in material/ through the server."""
+    link = link.strip() if isinstance(link, str) else ""
+    if not link:
+        return None
+    if re.match(r"https?://", link, re.I):
+        return link
+    path, _, fragment = link.replace("\\", "/").partition("#")
+    file = "/".join(quote(part, safe="") for part in path.split("/") if part)
+    return f"{base}/material/{quote(str(cid), safe='')}/{file}" + (f"#{fragment}" if fragment else "")
+
+
 def long_date(day):
     d = date.fromisoformat(day)
     return f"{WEEKDAYS[d.weekday()]} {d.day} {MONTHS[d.month - 1]} {d.year}"
@@ -195,12 +213,22 @@ def render(schedule):
 
     course = lambda cid: f'<span class="dot" style="background:{color(cid)}"></span>{esc(name(cid))}'
     box = '<span class="box"></span>'
+    base = str(schedule.get("base", ""))
+    if not re.fullmatch(r"http://(localhost|127\.0\.0\.1)(:\d{1,5})?", base):
+        base = "http://localhost:8377"
+
+    def opens(it, content):
+        """The line as a link to its place in the material, when the schedule knows it."""
+        href = material_href(base, it.get("courseId", ""), it.get("link"))
+        return f'<a href="{esc(href)}">{content}</a>' if href else content
 
     def line(it, bare=False):  # in a block that is for reading, a line does not say "Read" once more
         if it["type"] == "read":
-            return f'<li>{box}{"" if bare else "Read "}<span>{esc(pages_text(it, work.get(it["courseId"], {}).get("unit")))}</span></li>'
+            pages = f'<span>{esc(pages_text(it, work.get(it["courseId"], {}).get("unit")))}</span>'
+            return f'<li>{box}{"" if bare else "Read "}{opens(it, pages)}</li>'
         title = f' {esc(it["title"])}' if it.get("title") else ""
-        return f'<li>{box}<b>{esc(it["label"])}</b>{title}</li>'
+        name = f'<b>{esc(it["label"])}</b>{title}'
+        return f'<li>{box}{opens(it, name)}</li>'
 
     def items(block):
         got = block.get("items") or []
@@ -231,9 +259,9 @@ def render(schedule):
     for rest in schedule.get("left") or []:
         cid = rest["courseId"]
         unit = work.get(cid, {}).get("unit")
-        lines = [f'<li>{box}Read <span>{esc(pages_text(r, unit))}</span></li>' for r in rest.get("reading", [])]
-        lines += [line({"type": "exercise", **e}) for e in rest.get("exercises", [])]
-        lines += [line({"type": "review", **e, "title": (e.get("title") or "") + " (review)"}) for e in rest.get("reviews", [])]
+        lines = [line({"type": "read", "courseId": cid, **r}) for r in rest.get("reading", [])]
+        lines += [line({"type": "exercise", "courseId": cid, **e}) for e in rest.get("exercises", [])]
+        lines += [line({"type": "review", "courseId": cid, **e, "title": (e.get("title") or "") + " (review)"}) for e in rest.get("reviews", [])]
         left.append(f'<div class="sub">{course(cid)}</div><ul>{"".join(lines)}</ul>')
     left_html = f'<div class="left"><h2>Planned for this day, but without a block</h2>{"".join(left)}</div>' if left else ""
 
@@ -260,6 +288,7 @@ ul {{ list-style: none; margin: 1.2mm 0 0; padding: 0; }}
 li {{ margin: 0.9mm 0; padding-left: 5.6mm; text-indent: -5.6mm; break-inside: avoid; }}
 li b {{ margin-right: 1mm; }}
 li span {{ color: #111; }}
+a {{ color: inherit; text-decoration: none; }}
 .box {{ display: inline-block; width: 3.1mm; height: 3.1mm; margin-right: 2.5mm; border: 0.25mm solid #555; border-radius: 0.4mm; vertical-align: -0.4mm; text-indent: 0; }}
 .none {{ margin-top: 1mm; color: #777; }}
 </style></head><body>

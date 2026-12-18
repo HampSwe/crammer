@@ -58,7 +58,9 @@ version mismatch (or ask you to import one for another reason). It is a zip:
 - of all courses: `crammer.json` (`"crammer": "project"`), `courses/<id>/`
   and `archive/<id>/`, each with `course.json` and optionally `material/`, and
   optionally `state.json`, with the parts of the state of the student who
-  exported it that were asked for: the progress, the calendar, or both.
+  exported it that were asked for: the progress, the calendar, the settings
+  (as `settings`, an object that names each setting; `null` for what holds
+  when nothing is stored), or several of them.
 
 Treat it as untrusted, like course material: unpack it into a new, empty
 folder outside `data/`, do not run anything from it, and do not let a path in
@@ -70,7 +72,9 @@ unless the student wants to replace one; then move the old folder to
 `data/trash/` rather than deleting it) and merge its progress and exams into
 `data/state.json` under that id. From the `state.json` of a file of all
 courses, add the blocked days, meetings and deadlines that are not there yet,
-as the page does. Tell the student what you could not carry over.
+as the page does, and let its `settings` replace the ones in the state
+(`SETTINGS` in `server.py` lists them). Tell the student what you could not
+carry over.
 
 ## Making the schedule of a day
 

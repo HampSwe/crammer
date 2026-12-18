@@ -3,7 +3,7 @@ import { store, settled, exportUrl, importFile } from './store.js';
 
 // What was chosen for an export stays as it is while the page is drawn again.
 // `course` is the id of a course, '' for all courses, or null before anything was chosen.
-const choice = { course: null, material: true, progress: false, calendar: false, archive: false };
+const choice = { course: null, material: true, progress: false, calendar: false, archive: false, settings: false };
 
 /** Start the download of an export file, once everything on its way to the server is there. */
 async function download(url) {
@@ -16,13 +16,14 @@ async function download(url) {
 
 /** What an import added, as the note to show: the courses by name, each a link to its page. */
 function imported(result) {
-  const { courses, progress, calendar, skipped } = result;
+  const { courses, progress, calendar, settings, skipped } = result;
   const one = courses.length === 1;
   const links = courses.map((c, i) => [i > 0 && ', ', h('a', { href: `#/course/${encodeURIComponent(c.id)}` }, c.name), c.archived && ' (archived)']);
   return [
     one ? 'Imported ' : `Imported ${courses.length} courses: `, links,
     progress && (one ? ', with its progress' : ', with their progress'), '.',
     calendar > 0 && ` ${calendar} ${calendar === 1 ? 'entry was' : 'entries were'} added to the calendar.`,
+    settings && ' The settings were taken over from the file.',
     skipped > 0 && ` ${skipped} ${skipped === 1 ? 'file was' : 'files were'} left out because of ${skipped === 1 ? 'its name' : 'their names'}.`,
   ];
 }
@@ -65,15 +66,17 @@ export function renderTransfer(root, note = null) {
             choice.course, v => { choice.course = v; draw(note); }, { 'aria-label': 'What to export' }),
           check('material', 'with the material'),
           check('progress', 'with my progress'),
-          // With all courses: the calendar as well, and the archived courses, which are left out otherwise.
+          // With all courses: the calendar and the settings as well, and the archived courses, which are left out otherwise.
           choice.course === '' && check('calendar', 'with full calendar'),
+          choice.course === '' && check('settings', 'with my settings'),
           choice.course === '' && check('archive', 'with the archive'),
-          h('button', { onclick: () => download(exportUrl(choice.course, choice.material, choice.progress, choice.calendar, choice.archive)) }, 'Export'))
+          h('button', { onclick: () => download(exportUrl(choice.course, choice.material, choice.progress, choice.calendar, choice.archive, choice.settings)) }, 'Export'))
       : h('p', {}, 'There is no course to export yet.'),
     h('p', { class: 'muted' },
       'Saves one course, or all of them, as a zip file with the chapters and exercises. All courses leaves out the archived ones unless you tick the archive. ',
       'Tick what else goes in: the files in the material folders, and your progress, which is your study days, exams, ',
-      'solved exercises and reviews. With all courses, the full calendar adds your blocked days, meetings and deadlines. ',
+      'solved exercises and reviews. With all courses, the full calendar adds your blocked days, meetings and deadlines, ',
+      'and your settings are what you chose under the cog and for the calendar; on import they replace the ones there. ',
       'Use it to give courses to someone else, as a backup, or to move to another computer.'),
 
     h('h3', {}, 'Import'),

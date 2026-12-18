@@ -144,8 +144,9 @@ by accident.
 **Import/Export.** *Export* saves one course or all of them as a zip file.
 Tick *with the material* to put the files of the material folders in, and
 *with my progress* for what you recorded: study days, exams, solved exercises
-and reviews. With all courses there are two more: *with full calendar* adds
-your blocked days, meetings and deadlines, and *with the archive* adds the
+and reviews. With all courses there are three more: *with full calendar* adds
+your blocked days, meetings and deadlines, *with my settings* adds what you
+chose under *Settings* and for the calendar, and *with the archive* adds the
 archived courses, which are left out otherwise. *Import course/courses* adds what is in such a file next to the
 courses you have. Nothing is replaced: a course you already have comes in as
 a second one, and calendar entries are only added where there is none yet. A
@@ -233,7 +234,9 @@ counts.
 `tools/schedule.py <date>` is what the agent runs for the prompt
 `schedule <date>`: it divides the work of that day over the blocks you laid
 out and prints the schedule to a PDF with Edge, Chrome or another
-Chromium-based browser on your computer.
+Chromium-based browser on your computer. In the PDF, an exercise or a
+reading that is linked to the material can be clicked; the link opens the
+file through Crammer, so it works while Crammer is running.
 
 After an agent has changed a course, reload the page. If it has changed the
 program itself, Crammer has to be restarted: press Ctrl+C in the terminal

@@ -427,9 +427,14 @@ def schedule_paths(day):
     return SCHEDULES / f"{day}.json", SCHEDULES / f"{day}.pdf"
 
 
-def write_schedule(day, given):
-    """Store the schedule the page sends for a day. What was made from an earlier one for that day goes."""
+def write_schedule(day, given, host=""):
+    """
+    Store the schedule the page sends for a day. What was made from an earlier one for that day goes.
+    `host` is where the page reached this server: the PDF links to the material there.
+    """
     schedule = clean_schedule(given, day)
+    if re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d{1,5})?", host):
+        schedule["base"] = f"http://{host}"
     target, pdf = schedule_paths(day)
     with LOCK:
         SCHEDULES.mkdir(parents=True, exist_ok=True)
@@ -511,20 +516,48 @@ def export_course(out, folder, with_material, with_progress):
             archive.writestr("progress.json", json.dumps(kept, indent=1, ensure_ascii=False))
 
 
-def export_all(out, with_material, with_progress, with_calendar, with_archive):
+# The settings of the page (under the cog, and the number of weeks of the calendar) are
+# plain fields of the state: {name: (what holds when nothing is stored, whether a value fits)}.
+# An export file names every one of them under "settings", so that an import can tell
+# "as when nothing is stored" from "not exported".
+SETTINGS = {
+    "roundPerDay": (True, lambda v: isinstance(v, bool)),
+    "calendarWeeks": (None, lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 26),
+}
+
+
+def settings_of(state):
+    """The settings as an export file carries them."""
+    return {key: state[key] if fits(state.get(key)) else default for key, (default, fits) in SETTINGS.items()}
+
+
+def take_settings(state, given):
+    """Put the settings of an import into the state: a setting it names replaces the one here."""
+    for key, (default, fits) in SETTINGS.items():
+        if key in given:
+            if fits(given[key]) and given[key] != default:
+                state[key] = given[key]
+            else:
+                state.pop(key, None)
+
+
+def export_all(out, with_material, with_progress, with_calendar, with_archive, with_settings=False):
     """
     Write all courses as an export file: courses/<id>/ and, with the archive,
     archive/<id>/. state.json in it has what was asked for of the state: the
     progress (per course, with the exams), the calendar (exams, blocked days,
-    meetings and deadlines), or both.
+    meetings and deadlines), the settings, or any of them together.
     """
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         archive.writestr("crammer.json", json.dumps(stamp("project"), indent=1))
-        if with_progress or with_calendar:
+        if with_progress or with_calendar or with_settings:
             with LOCK:
                 state = load_state()
-            keys = ["courseOrder", "exams"] + ["courses"] * with_progress + ["blocked", "events"] * with_calendar
+            keys = (["courseOrder"] + ["exams"] * (with_progress or with_calendar) + ["courses"] * with_progress
+                    + ["blocked", "events"] * with_calendar)
             kept = {key: state[key] for key in keys if key in state}
+            if with_settings:
+                kept["settings"] = settings_of(state)
             archive.writestr("state.json", json.dumps(kept, indent=1, ensure_ascii=False))
         for parent in (COURSES, ARCHIVE) if with_archive else (COURSES,):
             for folder in sorted(parent.iterdir()) if parent.is_dir() else []:
@@ -711,6 +744,9 @@ def clean_state(given):
                      and isinstance(e.get("kind"), str) and isinstance(e.get("title"), str)]
     out["courseOrder"] = [cid for cid in listed("courseOrder") if isinstance(cid, str)]
     out["courses"] = {cid: clean_progress(p) for cid, p in keyed("courses") if isinstance(p, dict)}
+    # The settings the file names, each as it is stored or None for what holds when nothing is stored.
+    out["settings"] = {key: value if SETTINGS[key][1](value) else None
+                       for key, value in keyed("settings") if key in SETTINGS} if isinstance(given.get("settings"), dict) else None
     return out
 
 
@@ -765,7 +801,8 @@ def import_file(upload, work):
     Add the course or the courses of an uploaded file next to the ones that are
     there; nothing is replaced. Progress and exams that come with a course are
     added under its new id. Blocked days, meetings and deadlines that come with
-    a file of all courses are added where they are not there yet.
+    a file of all courses are added where they are not there yet; settings that
+    come with it replace the ones here.
     """
     found, given, skipped = read_import(upload, work / "content")
     if not found:
@@ -830,11 +867,14 @@ def import_file(upload, work):
                     if event["id"] not in have:
                         events.append(here(event))
                         calendar += 1
+                if given["settings"]:
+                    take_settings(state, given["settings"])
             write_state(state)
     return {
         "courses": [{"id": item["id"], "name": item["course"]["name"], "archived": item["archived"]} for item in found],
         "progress": any(isinstance(item["kept"], dict) and isinstance(item["kept"].get("progress"), dict) for item in found),
         "calendar": calendar,
+        "settings": bool(given and given["settings"]),
         "skipped": skipped,
     }
 
@@ -987,7 +1027,8 @@ class Handler(BaseHTTPRequestHandler):
                     export_course(out, folder, with_material, with_progress)
                 else:
                     export_all(out, with_material, with_progress,
-                               query.get("calendar", ["0"])[0] == "1", query.get("archive", ["0"])[0] == "1")
+                               query.get("calendar", ["0"])[0] == "1", query.get("archive", ["0"])[0] == "1",
+                               query.get("settings", ["0"])[0] == "1")
             except (OSError, ValueError) as e:
                 return self.fail(500, f"Could not make the export: {e}")
             size = out.tell()
@@ -1015,7 +1056,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_json({"rev": rev})
             if parts[:2] == ["api", "schedules"] and len(parts) == 3 and is_date(parts[2]):
                 try:
-                    return self.reply_json(write_schedule(parts[2], self.read_json()))
+                    return self.reply_json(write_schedule(parts[2], self.read_json(), self.headers.get("Host", "")))
                 except OSError as e:
                     return self.fail(500, f"Could not store the schedule: {e}")
             if parts[:2] == ["api", "courses"] and parts[3:] == ["archived"]:

@@ -305,9 +305,9 @@ export async function refreshSchedules() {
  * all courses without one, and then with the calendar and the archived courses
  * if `calendar` and `archive` say so.
  */
-export const exportUrl = (courseId, material, progress, calendar, archive) =>
+export const exportUrl = (courseId, material, progress, calendar, archive, settings) =>
   `${courseId ? `${courseUrl(courseId)}/export` : '/api/export'}?material=${material ? 1 : 0}&progress=${progress ? 1 : 0}` +
-  (courseId ? '' : `&calendar=${calendar ? 1 : 0}&archive=${archive ? 1 : 0}`);
+  (courseId ? '' : `&calendar=${calendar ? 1 : 0}&archive=${archive ? 1 : 0}&settings=${settings ? 1 : 0}`);
 
 /**
  * Hand an export file to the server, which adds the course or courses in it.
