@@ -1,4 +1,4 @@
-# <img src="web/logo.svg" width="38" alt=""> Crammer
+# <sub><img src="web/logo.svg" width="36" alt=""></sub> Crammer
 
 With the help of a coding agent, Crammer counts the pages and lists the
 exercises of your courses automatically from your course material. It also has more advanced features, such as taking
