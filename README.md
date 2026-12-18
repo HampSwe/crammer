@@ -1,7 +1,6 @@
 # <sub><img src="web/logo.svg" width="36" alt=""></sub> Crammer
 
-With the help of a coding agent, Crammer counts the pages and lists the
-exercises of your courses automatically from your course material, so that you know exactly what to do each day. It also has more advanced features, such as taking
+With the help of a coding agent, Crammer automatically counts the pages to read and exercises to practice from your course material, so that you know exactly what to study each day. It also has more advanced features, such as taking
 the difficulty of the exercises into account and working out when each
 exercise should be reviewed.
 
