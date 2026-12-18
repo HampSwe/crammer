@@ -265,6 +265,20 @@ def render(schedule):
         left.append(f'<div class="sub">{course(cid)}</div><ul>{"".join(lines)}</ul>')
     left_html = f'<div class="left"><h2>Planned for this day, but without a block</h2>{"".join(left)}</div>' if left else ""
 
+    # First of all, how much the day asks for: per course what to read, and how many exercises and reviews.
+    totals = []
+    for cid, w in work.items():
+        pages = sum(r["to"] - r["from"] + 1 for r in w.get("reading", []))
+        amounts = [pages, len(w.get("exercises", [])), len(w.get("reviews", []))]
+        if not any(amounts):
+            continue
+        unit = "slide" if w.get("unit") == "slides" else "page"
+        texts = ["{} {}{}".format(pages, unit, "" if pages == 1 else "s"), str(amounts[1]), str(amounts[2])]
+        cells = "".join(f"<td>{text}</td>" if n else '<td class="no">–</td>' for n, text in zip(amounts, texts))
+        totals.append(f"<tr><td>{course(cid)}</td>{cells}</tr>")
+    overview = ('<h2>Overview</h2><table class="overview"><tr><th>Course</th><th>Read</th><th>Exercises</th><th>Reviews</th></tr>'
+                + "".join(totals) + "</table><h2>Hour by hour</h2>") if totals else ""
+
     day = schedule["date"]
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Schedule {esc(day)}</title>
@@ -275,6 +289,11 @@ body {{ margin: 0; font: 10.5pt/1.45 system-ui, -apple-system, "Segoe UI", Helve
 h1 {{ margin: 0; font-size: 17pt; letter-spacing: -0.01em; }}
 .date {{ margin: 0.5mm 0 7mm; color: #555; }}
 h2 {{ margin: 8mm 0 1mm; font-size: 10.5pt; break-after: avoid; }}
+.date + h2 {{ margin-top: 0; }}
+table.overview th {{ padding: 1mm 0 1.6mm; text-align: left; font-size: 9pt; font-weight: 400; color: #555; }}
+table.overview td {{ padding: 1.8mm 0; width: 19%; }}
+table.overview td:first-child {{ width: 43%; }}
+table.overview .no {{ color: #999; }}
 .left {{ break-inside: avoid; }}
 table {{ width: 100%; border-collapse: collapse; border-bottom: 0.2mm solid #bbb; }}
 td {{ padding: 2.6mm 0; border-top: 0.2mm solid #bbb; vertical-align: top; }}
@@ -294,6 +313,7 @@ a {{ color: inherit; text-decoration: none; }}
 </style></head><body>
 <h1>Schedule</h1>
 <div class="date">{esc(long_date(day))}</div>
+{overview}
 <table>{"".join(rows)}</table>
 {left_html}
 </body></html>

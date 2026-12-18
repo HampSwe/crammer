@@ -140,9 +140,24 @@ function scheduleView(schedule) {
       ])])));
 }
 
+/** How much the day asks for, as the PDF has it first: per course what to read, and how many exercises and reviews. */
+function overview(schedule) {
+  const rows = Object.values(schedule.work || {}).filter(w => amount(w));
+  const cell = (n, text) => h('td', { class: n ? '' : 'muted' }, n ? text : '–');
+  return rows.length > 0 && [
+    h('h4', {}, 'Overview'),
+    h('table', { class: 'today sched-overview' },
+      h('thead', {}, h('tr', {}, ['Course', 'Read', 'Exercises', 'Reviews'].map(t => h('th', {}, t)))),
+      h('tbody', {}, rows.map(w => h('tr', {},
+        h('td', {}, h('i', { class: 'dot', style: `background:${COLOR.test(w.color || '') ? w.color : '#888888'}` }), w.name),
+        cell(pagesIn(w), pagesCount(w)), cell(w.exercises.length, String(w.exercises.length)), cell(w.reviews.length, String(w.reviews.length)))))),
+    h('h4', {}, 'Hour by hour'),
+  ];
+}
+
 /** Print one schedule: a copy of it is the only thing on the page while it is printed. */
 function printSchedule(schedule, title) {
-  const copy = h('div', { id: 'print' }, h('h1', {}, 'Schedule'), h('p', { class: 'muted' }, title), scheduleView(schedule));
+  const copy = h('div', { id: 'print' }, h('h1', {}, 'Schedule'), h('p', { class: 'muted' }, title), overview(schedule), scheduleView(schedule));
   const done = () => {
     document.documentElement.classList.remove('printing');
     copy.remove();
