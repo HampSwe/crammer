@@ -1,16 +1,11 @@
 # <img src="web/logo.svg" width="38" alt=""> Crammer
 
 With the help of a coding agent, Crammer counts the pages and lists the
-exercises of your courses automatically from your course material, so setting
-it up takes little work. It also has more advanced features, such as taking
+exercises of your courses automatically from your course material. It also has more advanced features, such as taking
 the difficulty of the exercises into account and working out when each
 exercise should be reviewed.
 
-Before an exam you have a number of pages to read and a number of exercises
-to solve. Crammer divides what is left over the days you have set aside, and
-tells you what to do each day.
-
-It runs on your own computer, in the browser. Nothing you enter leaves it.
+It runs locally on your own computer in the browser.
 
 ## Run it
 
