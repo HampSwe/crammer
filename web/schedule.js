@@ -41,8 +41,8 @@ const named = (date, today) => (date === today ? 'Today' : date === D.addDays(to
 /** The day within a sentence: 'today', 'tomorrow' or its date. */
 const said = (date, today) => named(date, today)?.toLowerCase() || D.long(date);
 
-/** 'p. 3–9' or 'slides 3–9' of a chapter, as in the plan of a day. */
-const pagesOf = (r, slides) => `${slides ? (r.from === r.to ? 'slide' : 'slides') : 'p.'} ${r.from}${r.from === r.to ? '' : `–${r.to}`}`;
+/** 'p. 3–9 (7)' or 'slides 3–9 (7)' of a chapter: the range, and how many pages or slides that is. */
+const pagesOf = (r, slides) => `${slides ? (r.from === r.to ? 'slide' : 'slides') : 'p.'} ${r.from}${r.from === r.to ? '' : `–${r.to} (${r.to - r.from + 1})`}`;
 
 /** What the plan asks of every course on `date`, in the shape a schedule keeps it. */
 function workOn(date, today) {

@@ -178,7 +178,9 @@ def pages_text(r, unit):
     one = r["from"] == r["to"]
     word = ("slide" if one else "slides") if unit == "slides" else "p."
     chapter = r.get("chapter", "").strip()
-    return f'{chapter}{", " if chapter else ""}{word} {r["from"]}{"" if one else "–" + str(r["to"])}'
+    # after a range, how many pages or slides it is: "slides 21–44 (24)"
+    pages = str(r["from"]) if one else "{}–{} ({})".format(r["from"], r["to"], r["to"] - r["from"] + 1)
+    return f'{chapter}{", " if chapter else ""}{word} {pages}'
 
 
 def render(schedule):

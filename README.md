@@ -1,16 +1,12 @@
 # <sub><img src="web/logo.svg" width="36" alt=""></sub> Crammer
 
-With the help of a coding agent, Crammer automatically counts the pages to read and exercises to practice from your course material, so that you know exactly what to study each day. It also has more advanced features, such as taking
-the difficulty of the exercises into account and working out when each
-exercise should be reviewed.
+With the help of a coding agent, Crammer automatically counts the pages to read and the exercises to practice from your course material to prepare for an exam. You then enter which days you want to study for the exam, and Crammer generates a personal schedule for what you should study each day. When allocating time for the exercises in a given day, it estimates the difficulty of each exercise to create an optimal schedule. It also works out when different material should be reviewed.
 
 ![The page of a course in Crammer: its chapters with what to read and the exercises to solve, and the plan with the study days beside them](docs/screenshot.png)
 
 An example of a generated schedule:
 
 <img src="docs/schedule.png" width="640" alt="A schedule for one day: blocks for reading, exercises and reviewing per course, with lunch and dinner between them, and in each block what to read and which exercises to do">
-
-Crammer runs locally in the browser. The goal is that this tool should be dynamic: let your agent edit it however you like!
 
 The repository does not come with my own courses at EPFL, because I do not want to
 share all of that data publicly. If you are a coursemate, reach out to me and
@@ -28,6 +24,8 @@ http://localhost:8377 in your browser. Everything you enter is saved right
 away in the `data/` folder next to `server.py`, so you can close the browser
 or stop the server (Ctrl+C) whenever you like. On the first run there is a
 Linear Algebra course to try things out with.
+
+Crammer runs locally in the browser. The goal is that this tool should be dynamic: let your agent edit it however you like!
 
 ## Open the folder with a coding agent
 
