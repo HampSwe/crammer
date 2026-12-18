@@ -389,7 +389,7 @@ export function renderCourse(root, course) {
       any && check('showEstimates', 'Use effort estimates'),
       any && h('p', { class: 'muted' },
         'Balances the days by expected time instead of by number of exercises. The estimates themselves stay out of sight.'),
-      any && cs.showEstimates && check('estimatesVisible', 'Show them next to the exercises'),
+      any && cs.showEstimates && check('estimatesVisible', 'Show difficulty next to them'),
       any && cs.showEstimates && h('p', { class: 'muted' },
         'Knowing beforehand how hard an exercise is supposed to be can change how you approach it.'));
     return [reviewing, estimates];

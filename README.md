@@ -5,9 +5,9 @@ exercises of your courses automatically from your course material. It also has m
 the difficulty of the exercises into account and working out when each
 exercise should be reviewed.
 
-It runs locally on your own computer in the browser.
+Crammer runs locally in the browser.
 
-The repo does not come with my own courses at EPFL, because I do not want to
+The repository does not come with my own courses at EPFL, because I do not want to
 share all of that data publicly. If you are a coursemate, reach out to me and
 I will send you the course files, which you can then import easily under
 *Import/Export*.
@@ -111,8 +111,8 @@ last reviewed it at the earliest.
 each exercise: difficulty and amount of computation, each 1–10 relative to
 the other exercises of the course. *Use effort estimates* balances the days
 by expected time, without showing the estimates, because knowing them
-beforehand can change how you approach an exercise. *Show them next to the
-exercises* makes them visible as well. The expected time is learnt from the
+beforehand can change how you approach an exercise. *Show difficulty next to
+them* makes them visible as well. The expected time is learnt from the
 minutes you record.
 
 **Archive.** *Archive* on the page of a course takes it out of the plan but
