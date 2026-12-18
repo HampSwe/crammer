@@ -7,7 +7,7 @@ export function h(tag, attrs, ...children) {
     if (key === 'value') value = v;
     else if (key.startsWith('on')) el.addEventListener(key.slice(2), v);
     else if (key === 'class') el.className = v;
-    else if (key in el) el[key] = v;
+    else if (key in el && key !== 'list') el[key] = v; // an input's `list` can only be set as an attribute
     else el.setAttribute(key, v === true ? '' : v);
   }
   el.append(...children.flat(Infinity).filter(c => c != null && c !== false));

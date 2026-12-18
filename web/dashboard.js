@@ -2,12 +2,13 @@ import { h, select } from './dom.js';
 import { store, cstate, save, saveCourse } from './store.js';
 import * as D from './dates.js';
 import { computePlan, activity } from './plan.js';
-import { monthGrid } from './calendar.js';
+import { weeksGrid } from './calendar.js';
 import { meters, todoToday } from './widgets.js';
 
 const BLOCK_TYPES = [['', 'not blocked'], ['holiday', 'holiday'], ['mock', 'mock exam prep'], ['other', 'other']];
 
-let shown = null; // the month in the calendar: { y, m }
+const WEEKS = 6; // rows in the calendar
+let weekOffset = 0; // the top row of the calendar, in weeks from the current week
 
 const work = (pages, exercises) =>
   [pages > 0 && `${pages}p`, exercises > 0 && `${exercises}ex`].filter(Boolean).join(' ');
@@ -15,7 +16,6 @@ const work = (pages, exercises) =>
 export function renderDashboard(root) {
   const today = D.today();
   const { courses, state } = store;
-  shown ??= { y: +today.slice(0, 4), m: +today.slice(5, 7) - 1 };
   const byId = new Map(courses.map(c => [c.id, c]));
   const rows = courses.map(course => {
     const cs = cstate(course.id);
@@ -29,9 +29,27 @@ export function renderDashboard(root) {
   };
   const tag = c => h('b', { style: `color:${c.color}` }, c.short);
 
-  // ---- today ----
+  // ---- the courses, and what each of them asks for today ----
+  const courseRow = ({ course, plan }) => {
+    const { exam, totals } = plan;
+    return h('tr', {},
+      h('td', {},
+        h('input', {
+          type: 'color', class: 'swatch', value: course.color, title: 'Change the colour',
+          onchange: e => { course.color = e.target.value; saveCourse(course); courseListChanged(); },
+        }),
+        h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, course.name)),
+      h('td', {}, exam
+        ? [exam.name && `${exam.name}, `, D.short(exam.date), h('div', { class: 'muted' }, D.inDays(D.diffDays(today, exam.date)))]
+        : h('span', { class: 'muted' }, '—')),
+      // The days picked for this course that are still to come before the exam and are not blocked.
+      h('td', {}, !exam ? h('span', { class: 'muted' }, '—')
+        : plan.days.length ? [`${plan.days.length} left`, plan.days[0] !== today && h('div', { class: 'muted' }, `next ${D.short(plan.days[0])}`)]
+        : h('span', { class: plan.problem === 'no-days' ? 'problem' : 'muted' }, 'none left')),
+      h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')));
+  };
   const todayRow = ({ course, plan }) => {
-    const { exam, today: t, totals } = plan;
+    const t = plan.today;
     let now;
     if (plan.problem === 'no-exam') now = h('span', { class: 'muted' }, 'no exam set — click its day in the calendar');
     else if (plan.problem === 'no-days') now = h('span', { class: 'problem' }, 'no study days left before the exam');
@@ -42,34 +60,29 @@ export function renderDashboard(root) {
     } else now = todoToday(plan, today);
     return h('tr', {},
       h('td', {},
-        h('input', {
-          type: 'color', class: 'swatch', value: course.color, title: 'Change the colour',
-          onchange: e => { course.color = e.target.value; saveCourse(course); courseListChanged(); },
-        }),
+        h('span', { class: 'dot', style: `background:${course.color}` }),
         h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, course.name)),
-      h('td', { class: 'now' }, now),
-      h('td', {}, exam
-        ? [exam.name && `${exam.name}, `, D.short(exam.date), h('div', { class: 'muted' }, D.inDays(D.diffDays(today, exam.date)))]
-        : h('span', { class: 'muted' }, '—')),
-      h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')),
-    );
+      h('td', { class: 'now' }, now));
   };
 
-  // ---- adding and removing courses ----
   const courseListChanged = () => dispatchEvent(new Event('crammer:courses'));
   const blockedToday = state.blocked[today];
-  const todaySection = h('section', {},
-    h('h2', {}, `Today, ${D.long(today)}`,
-      blockedToday && h('span', { class: 'muted' }, ` — blocked (${blockLabel(blockedToday)})`)),
+  const coursesSection = h('section', {},
+    h('h2', {}, 'Courses'),
     courses.length
-      ? h('table', { class: 'today' },
-          h('thead', {}, h('tr', {}, ['Course', 'To do today', 'Next exam', 'Progress'].map(t => h('th', {}, t)))),
-          h('tbody', {}, rows.map(todayRow)))
+      ? h('table', { class: 'today courses' },
+          h('thead', {}, h('tr', {}, ['Course', 'Next exam', 'Study days', 'Progress'].map(t => h('th', {}, t)))),
+          h('tbody', {}, rows.map(courseRow)))
       : h('p', { class: 'muted' }, 'No courses yet.'),
     h('p', { class: 'add-course' }, h('button', { onclick: () => { location.hash = '#/new'; } }, 'Add course')),
     store.errors.map(e => h('p', { class: 'problem' }, `Could not read ${e}`)));
+  const todaySection = courses.length > 0 && h('section', {},
+    h('h2', {}, 'To do today', h('span', { class: 'muted when' }, D.long(today),
+      blockedToday && ` — blocked (${blockLabel(blockedToday)})`)),
+    h('table', { class: 'today todos' }, h('tbody', {}, rows.map(todayRow))));
 
-  // ---- calendar ----
+  // ---- calendar: whole weeks, the current one on top unless moved ----
+  const top = D.addDays(today, 7 * weekOffset - D.weekday(today));
   const cell = date => {
     const blocked = state.blocked[date];
     const exams = state.exams.filter(e => e.date === date && byId.has(e.courseId));
@@ -90,27 +103,32 @@ export function renderDashboard(root) {
     }
     const cls = ['day', date === today && 'is-today', date < today && 'is-past', blocked && 'is-blocked'];
     return h('button', { class: cls.filter(Boolean).join(' '), onclick: () => openDay(date) },
-      h('span', { class: 'num' }, +date.slice(8)),
+      // The month is named where it starts, and in the first day shown.
+      date.endsWith('-01') || date === top
+        ? h('span', { class: 'num month-start' }, D.short(date))
+        : h('span', { class: 'num' }, +date.slice(8)),
       exams.map(e => h('span', { class: 'line exam', style: `color:${byId.get(e.courseId)?.color || 'inherit'}` },
         `Exam ${byId.get(e.courseId)?.short || '?'}${e.name ? ' · ' + e.name : ''}`)),
       blocked && h('span', { class: 'line blocked' }, blockLabel(blocked)),
       lines);
   };
-  const step = n => () => {
-    const d = new Date(Date.UTC(shown.y, shown.m + n, 1));
-    shown = { y: d.getUTCFullYear(), m: d.getUTCMonth() };
-    redraw();
-  };
+  const step = n => () => { weekOffset += n; redraw(); };
+  const month = d => `${D.monthName(+d.slice(5, 7) - 1)} ${d.slice(0, 4)}`;
+  const last = D.addDays(top, WEEKS * 7 - 1);
+  const months = month(top) === month(last) ? month(top)
+    : top.slice(0, 4) === last.slice(0, 4) ? `${D.monthName(+top.slice(5, 7) - 1)} – ${month(last)}`
+    : `${month(top)} – ${month(last)}`;
   const calendarSection = h('section', {},
+    h('h2', {}, 'Calendar'),
     h('div', { class: 'cal-head' },
-      h('h2', {}, `${D.monthName(shown.m)} ${shown.y}`),
-      h('button', { onclick: step(-1), title: 'Previous month' }, '←'),
-      h('button', { onclick: () => { shown = null; redraw(); } }, 'today'),
-      h('button', { onclick: step(1), title: 'Next month' }, '→'),
+      h('h3', {}, months),
+      h('button', { onclick: step(-1), title: 'One week earlier' }, '↑'),
+      h('button', { onclick: () => { weekOffset = 0; redraw(); }, title: 'Start at this week again' }, 'today'),
+      h('button', { onclick: step(1), title: 'One week later' }, '↓'),
       h('span', { class: 'muted hint' }, 'Click a day to add an exam or block it. Past days show what you did, coming days what is planned.')),
-    h('div', { class: 'big' }, monthGrid(shown.y, shown.m, cell, { weeks: true })));
+    h('div', { class: 'big' }, weeksGrid(top, WEEKS, cell)));
 
-  root.replaceChildren(todaySection, calendarSection);
+  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection));
 
   // ---- the dialog for one day ----
   function openDay(date) {
@@ -178,7 +196,10 @@ export function renderDashboard(root) {
 
     draw();
     dialog.addEventListener('click', e => { if (e.target === dialog) close(); });
-    dialog.addEventListener('close', () => { dialog.remove(); redraw(); });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (calendarSection.isConnected) redraw(); // not when another page was opened in the meantime
+    });
     document.body.append(dialog);
     dialog.showModal();
   }

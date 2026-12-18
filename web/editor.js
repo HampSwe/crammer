@@ -119,6 +119,7 @@ export function courseEditor(course, { changed, done }) {
     saveCourse(course);
     changed();
   };
+  const filesId = `files-${course.id}`; // the files to suggest for the link of a chapter
   const hasProgress = ex => !!(cs.exercises[ex.id]?.done || cs.exercises[ex.id]?.reviews?.length);
   const text = (value, attrs, onchange) => h('input', { type: 'text', value, ...attrs, onchange: e => onchange(e.target) });
 
@@ -186,6 +187,12 @@ export function courseEditor(course, { changed, done }) {
             },
           }), ' pages'),
         h('button', { class: 'link', onclick: remove }, 'remove chapter')),
+      h('label', { class: 'ed-link' }, h('span', { class: 'muted' }, 'Link'),
+        text(ch.link || '', { class: 'link', list: filesId, placeholder: 'file in the material folder, or a web address (optional)' }, input => {
+          if (input.value.trim()) ch.link = input.value.trim();
+          else delete ch.link;
+          commit();
+        })),
       ch.exercises.map(ex => exerciseRow(ch, ex)),
       h('p', { class: 'ed-add' },
         h('button', { onclick: add }, 'Add'), count,
@@ -227,6 +234,11 @@ export function courseEditor(course, { changed, done }) {
         'An agent working in ', h('code', {}, store.root), ' can turn the material into chapters and exercises for you. ',
         'Reload this page after it has changed the course.'),
       h('h3', {}, 'Chapters and exercises'),
+      h('p', { class: 'muted' },
+        'A chapter can link to its material: a file in the material folder, such as ', h('code', {}, 'notes/week1.pdf#page=12'),
+        ' to open a PDF at page 12, or a web address. Its name on the course page then opens it. ',
+        'This is easiest left to the agent that imports the course.'),
+      h('datalist', { id: filesId }, (course.meta.files || []).map(f => h('option', { value: f }))),
       ...course.chapters.map(chapter),
       h('p', { class: 'ed-foot' },
         h('button', { onclick: addChapter }, 'Add chapter'),

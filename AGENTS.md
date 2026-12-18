@@ -42,6 +42,11 @@ to turn that material into `data/courses/<id>/course.json`.
   It needs `pypdf`; install that in a virtual environment, not globally.
   Slides carry less text per page, so lower `--min-words` for them and check
   the verbose output by eye. Scanned PDFs have to be checked by eye.
+- Links: give each chapter a `link` to where its reading starts, so that the
+  student can open it by clicking the chapter's name: the path of the file
+  within `material/`, with forward slashes, and for a PDF `#page=N` with the
+  page of the file (not the printed page number) where the chapter starts.
+  A web address works too. Leave `link` out when there is no single place.
 - Ids: chapter and exercise `id`s must be unique within the course and must
   stay the same when you re-import or edit, because the student's progress in
   `data/state.json` is keyed on them. The student may also have edited the

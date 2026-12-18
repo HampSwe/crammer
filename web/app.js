@@ -12,6 +12,22 @@ const tabs = document.getElementById('tabs');
 const status = document.getElementById('status');
 let shownOn = null;
 
+// Light and dark: the button switches, and the choice is remembered in this browser.
+const themeButton = document.getElementById('theme');
+function showTheme() {
+  // The moon and the sun are both in the page; the stylesheet shows the one that fits.
+  const label = document.documentElement.dataset.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  themeButton.title = label;
+  themeButton.setAttribute('aria-label', label);
+}
+themeButton.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('theme', theme); } catch { /* not remembered, then */ }
+  showTheme();
+});
+showTheme();
+
 watchStatus((text, problem) => {
   status.textContent = text;
   status.classList.toggle('problem', !!problem);

@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crammer</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
+<script>
+  // Before anything is drawn, so that a dark page does not flash white first.
+  (() => {
+    let theme = null;
+    try { theme = localStorage.getItem('theme'); } catch {}
+    document.documentElement.dataset.theme =
+      theme === 'dark' || theme === 'light' ? theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  })();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,8 +27,17 @@
   </a>
   <nav id="tabs"></nav>
   <span id="status"></span>
-  <a class="corner" href="#/archive">archive</a>
-  <a class="corner" href="#/about">about</a>
+  <button id="theme" class="corner" type="button">
+    <svg class="moon" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+      <path d="M16.4 11.9A6.9 6.9 0 0 1 8.1 3.6a6.9 6.9 0 1 0 8.3 8.3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+    </svg>
+    <svg class="sun" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+      <circle cx="10" cy="10" r="3.3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M10 2.2v2M10 15.8v2M2.2 10h2M15.8 10h2M4.5 4.5l1.4 1.4M14.1 14.1l1.4 1.4M4.5 15.5l1.4-1.4M14.1 5.9l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <a class="corner" href="#/archive">Archive</a>
+  <a class="corner" href="#/about">About</a>
 </header>
 <main id="view"></main>
 <script type="module" src="app.js"></script>

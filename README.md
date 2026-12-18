@@ -16,24 +16,28 @@ browser or stop the server (Ctrl+C) whenever you like.
 
 ## Using it
 
-The first time you open it, a page explains how Crammer works; *about* in the
-top right corner brings it back.
+The first time you open it, a page explains how Crammer works; *About* in the
+top right corner brings it back. The moon next to it switches between a
+light and a dark page.
 
-**Dashboard.** The table on top shows what to do today for each course: how
-many pages and exercises, and which ones. Page numbers there are counted
-within the chapter (page 1 is the first page of the chapter that counts). *Add
-course* below it, or the + in the bar at the top, asks for a name and a colour
-and creates the course. Click the coloured dot of a course to change its
-colour. On the first run there is an example
-course to try things out with.
+**Dashboard.** It has three parts. *Courses* lists your courses with their
+next exam, the study days left before it and how far you are. *Add course*
+below it, or the + in the bar at the top, asks for a name and a colour and
+creates the course. Click the coloured dot of a course to change its colour.
+On the first run there is an example course to try things out with.
 
-In the calendar below, click a day to add an exam or to block the day
-(holiday, mock exam prep, anything else); a block can cover a range of days.
-No coursework is planned on blocked days. Coming days show the planned amount
-per course, past days what you actually did.
+*To do today* shows for each course how many pages and exercises are due
+today, and which ones. Page numbers there are counted within the chapter
+(page 1 is the first page of the chapter that counts).
+
+The *calendar* shows six weeks, starting with the current one; the arrows
+move it a week earlier or later. Click a day to add an exam or to block the
+day (holiday, mock exam prep, anything else); a block can cover a range of
+days. No coursework is planned on blocked days. Coming days show the planned
+amount per course, past days what you actually did.
 
 **Archive and delete.** *Archive* on the page of a course takes it off the
-dashboard and out of the plan but keeps everything; *archive* in the top right
+dashboard and out of the plan but keeps everything; *Archive* in the top right
 corner lists the archived courses, where you can restore them. To delete a
 course for good, use *Delete course* at the bottom of *edit course* (its
 folder is moved to `data/trash/`, so nothing is lost by accident).
@@ -49,6 +53,9 @@ exercises are divided over those days, up to the day before the exam.
   fill in the minutes you spent if you want time estimates.
 - Reviews: *review* on a solved exercise records a review, with its date and
   how it felt. An exercise can be reviewed several times.
+- Material: when a chapter has a link, its name opens the material of that
+  chapter in a new tab. You set the link in *Edit course*, or the agent that
+  imports the course does.
 
 What you do today counts towards today's share, so the target does not move
 while you work. Whatever is left over is spread over the remaining days
@@ -100,6 +107,7 @@ imported course as well.
       "id": "ch1",
       "title": "1. Vectors",
       "pages": 22,
+      "link": "lecture-notes.pdf#page=5",
       "exercises": [
         { "id": "ch1-1", "label": "1.1", "title": "optional description",
           "estimate": { "difficulty": 3, "computation": 5 } }
@@ -109,7 +117,10 @@ imported course as well.
 }
 ```
 
-`short`, `color`, and `title` and `estimate` on an exercise are optional. The
+`short`, `color`, `link` on a chapter, and `title` and `estimate` on an
+exercise are optional. A `link` is a file in `material/` (with `#page=` to
+open a PDF at a page) or a web address. PDFs, images and text files open in
+the browser; other files are downloaded. The
 folder name is the id of the course. Progress is stored under the `id`s of
 chapters and exercises, so keep those stable when you change a course.
 

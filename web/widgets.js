@@ -17,6 +17,19 @@ export async function deleteCourse(course) {
   }
 }
 
+/**
+ * Where the link of a chapter leads: a web address as it is, anything else as
+ * a file in the material folder of the course ('notes/week1.pdf#page=12').
+ */
+export function chapterHref(course, ch) {
+  const link = (ch.link || '').trim();
+  if (!link) return null;
+  if (/^https?:\/\//i.test(link)) return link;
+  const [path, ...fragment] = link.replaceAll('\\', '/').split('#');
+  const file = path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  return `/material/${encodeURIComponent(course.id)}/${file}${fragment.length ? '#' + fragment.join('#') : ''}`;
+}
+
 /** One row of progress: a name, a bar in the course colour and the figure. */
 function meter(name, done, total, color) {
   const share = total ? Math.min(1, done / total) : 0;

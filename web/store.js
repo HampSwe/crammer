@@ -218,6 +218,6 @@ export async function uploadMaterial(course, files, progress) {
       body: file,
     });
     if (!res.ok) throw new Error(await problem(res));
-    course.meta.material = (await res.json()).material;
+    Object.assign(course.meta, await res.json()); // the number of files, and their names
   }
 }

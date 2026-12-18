@@ -32,9 +32,9 @@ export function renderIntro(root, onDone, firstVisit) {
     h('p', {},
       'If you get less done than planned, or more, the rest is divided over the remaining days again the next morning. ',
       'Nothing you enter leaves this computer: it is stored in the ', h('code', {}, 'data'), ' folder next to the program.'),
-    h('h2', {}, 'About the project'),
+    h('h2', {}, 'Contribution'),
     h('p', {},
-      'Created by Hampus Serneke. Please feel free to contribute to the ',
-      h('a', { href: 'https://github.com/HampSwe/crammer', target: '_blank', rel: 'noopener' }, 'GitHub repo'), '.'),
+      'Created by Hampus Serneke for studies at EPFL. Please feel free to contribute to the ',
+      h('a', { href: 'https://github.com/HampSwe/crammer', target: '_blank', rel: 'noopener' }, 'GitHub repo'), '!'),
     h('p', { class: 'intro-done' }, h('button', { onclick: onDone }, firstVisit ? 'Get started' : 'Back to the dashboard'))));
 }

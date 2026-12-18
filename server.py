@@ -24,7 +24,7 @@ import zipfile
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -45,6 +45,22 @@ MIME = {
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
 }
+
+# Course material is opened from the links of chapters. It is untrusted, so
+# only these types are shown in the browser. Everything else is offered as a
+# download: an HTML page shown from this address could run scripts against
+# the server.
+MATERIAL_MIME = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".txt": "text/plain; charset=utf-8",
+    ".md": "text/plain; charset=utf-8",
+}
+LISTED_FILES = 1000  # at most this many material files are named to the page
 
 LOCK = threading.Lock()
 
@@ -106,6 +122,8 @@ def check_course(course):
             raise ValueError(f'chapter {ch["id"]}: "pages" must be a whole number')
         if not isinstance(ch.setdefault("exercises", []), list):
             raise ValueError(f'chapter {ch["id"]}: "exercises" must be a list')
+        if not isinstance(ch.get("link", ""), str):
+            raise ValueError(f'chapter {ch["id"]}: "link" must be text')
         for ex in ch["exercises"]:
             if not isinstance(ex, dict) or not isinstance(ex.get("id"), str) or not isinstance(ex.get("label"), str):
                 raise ValueError(f'chapter {ch["id"]}: every exercise needs "id" and "label"')
@@ -123,14 +141,22 @@ def digest(raw):
     return hashlib.sha1(raw).hexdigest()
 
 
-def count_files(folder):
-    return sum(1 for p in folder.rglob("*") if p.is_file()) if folder.is_dir() else 0
+def material_files(folder):
+    """The files in a material folder, as paths within it."""
+    if not folder.is_dir():
+        return []
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+
+
+def material_meta(folder):
+    files = material_files(folder)
+    return {"material": len(files), "files": files[:LISTED_FILES]}
 
 
 def course_meta(folder, raw):
     """What the page needs to know about a course besides its content."""
     return {"rev": digest(raw), "folder": str(folder), "materialFolder": str(folder / "material"),
-            "material": count_files(folder / "material")}
+            **material_meta(folder / "material")}
 
 
 def created_at(folder, course):
@@ -306,10 +332,42 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(500, f"data/state.json is not valid JSON: {e}")
             return self.reply_json({"courses": courses, "errors": errors, "state": state, "root": str(ROOT),
                                     "restart": source_digest() != STARTED_FROM})
+        parts, _ = self.route()
+        if parts[0] == "material":
+            return self.send_material(parts[1:])
         target = (WEB / (path.lstrip("/") or "index.html")).resolve()
         if not target.is_relative_to(WEB) or not target.is_file():
             return self.reply(404, b"not found")
         self.reply(200, target.read_bytes(), MIME.get(target.suffix, "application/octet-stream"))
+
+    def send_material(self, parts):
+        """A file from a course's material folder: /material/<course id>/<path in the folder>."""
+        cid = parts[0] if len(parts) > 1 else ""
+        if cid in ("", ".", "..") or "/" in cid or "\\" in cid:
+            return self.reply(404, b"not found")
+        folder = (COURSES / cid / "material").resolve()
+        try:
+            target = (folder / "/".join(parts[1:])).resolve()
+            if not target.is_relative_to(folder) or not target.is_file():
+                raise FileNotFoundError
+            size = target.stat().st_size
+            f = open(target, "rb")
+        except (OSError, ValueError):
+            return self.reply(404, b"not found")
+        shown = MATERIAL_MIME.get(target.suffix.lower())
+        with f:
+            self.send_response(200)
+            self.send_header("Content-Type", shown or "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if not shown:
+                self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(target.name)}")
+            self.end_headers()
+            try:
+                shutil.copyfileobj(f, self.wfile)
+            except OSError:
+                self.close_connection = True  # the browser stopped reading
 
     def do_PUT(self):
         if not self.may_write():
@@ -383,7 +441,7 @@ class Handler(BaseHTTPRequestHandler):
             part.unlink(missing_ok=True)
             reason = "it is not a valid zip file" if isinstance(e, zipfile.BadZipFile) else str(e)
             return self.fail(400, f"Could not store {name}: {reason}")
-        self.reply_json({"material": count_files(folder)})
+        self.reply_json(material_meta(folder))
 
     def do_DELETE(self):
         if not self.may_write():

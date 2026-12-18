@@ -4,7 +4,7 @@ import * as D from './dates.js';
 import { computePlan, pagesRead, setPagesRead, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
-import { meters, pagesText } from './widgets.js';
+import { meters, pagesText, chapterHref } from './widgets.js';
 
 let editingId = null; // the course whose editor is open
 
@@ -211,7 +211,9 @@ export function renderCourse(root, course) {
     for (const ex of ch.exercises) rowEls.set(ex.id, row(ex));
     updateChapter(ch);
     return h('section', { class: 'chapter' },
-      h('h3', {}, ch.title),
+      h('h3', {}, chapterHref(course, ch)
+        ? h('a', { href: chapterHref(course, ch), target: '_blank', rel: 'noopener', title: 'Open the material of this chapter' }, ch.title)
+        : ch.title),
       ch.pages > 0 && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Read'),
         h('div', { class: 'reading' },
