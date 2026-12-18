@@ -24,6 +24,7 @@ export function renderCourse(root, course) {
   const progress = h('div', {});
   let picking = null;         // { id, kind: 'done' | 'review' }: the row asking "how did it go?"
   let renaming = null;        // the id of the exercise being renamed
+  let marking = null;         // the id of the chapter asking whether to mark all its exercises
   let plan = computePlan(course, cs, state, today);
 
   const editing = editingId === course.id;
@@ -222,28 +223,58 @@ export function renderCourse(root, course) {
     left.textContent = unread > 0 ? `${unread} left` : 'all read';
     left.className = unread > 0 ? 'muted' : 'met';
     const n = ch.exercises.filter(ex => cs.exercises[ex.id]?.done).length;
-    solved.textContent = `${n} / ${ch.exercises.length} solved`;
+    solved.textContent = ch.exercises.length ? `${n} / ${ch.exercises.length} solved` : '';
     solved.className = n === ch.exercises.length ? 'met' : 'muted';
+    drawMarkAll(ch);
   }
 
-  // The files of a chapter that is read from several: each opens in a new tab.
-  const files = ch => {
-    const links = (Array.isArray(ch.links) ? ch.links : [])
+  // Under the exercises of a chapter: those that are not solved yet can be marked
+  // as solved in one go, as neutral, which is for not saying how they went. Meant
+  // for what was solved before it was recorded here, so the date can be left out.
+  function drawMarkAll(ch) {
+    const { markAll } = chapterEls.get(ch.id);
+    const open = ch.exercises.filter(ex => !cs.exercises[ex.id]?.done);
+    const ask = on => () => { marking = on ? ch.id : null; drawMarkAll(ch); };
+    const mark = date => () => {
+      for (const ex of open) cs.exercises[ex.id] = { ...cs.exercises[ex.id], done: { date, rating: 'neutral', minutes: null } };
+      marking = null;
+      if (picking && exercises.get(picking.id)?.ch === ch) picking = null;
+      changed();
+      for (const ex of open) redrawRow(ex.id);
+      updateChapter(ch);
+    };
+    markAll.hidden = !open.length;
+    if (!open.length) return markAll.replaceChildren();
+    const all = open.length === ch.exercises.length;
+    markAll.replaceChildren(...(marking === ch.id
+      ? [h('span', { class: 'muted' }, `Mark ${open.length === 1 ? '1 exercise' : `${open.length} exercises`} as solved, neutral:`),
+         h('button', { title: 'Solved today. The date of each can be changed afterwards.', onclick: mark(today) }, 'dated today'),
+         h('button', { title: 'Solved earlier. They are then not counted in the statistics per day.', onclick: mark(null) }, 'without a date'),
+         h('button', { class: 'link', onclick: ask(false) }, 'cancel')]
+      : [h('button', { class: 'link', title: `Mark ${all ? 'all exercises of this chapter' : 'the exercises of this chapter that are not solved yet'} as solved, without saying how they went`,
+           onclick: ask(true) }, all ? 'mark all as neutral' : 'mark the rest as neutral')]));
+  }
+
+  // Files listed by name, each opening in a new tab: the files of a chapter that is
+  // read from several, under its name, and its exercise sheets, above its exercises.
+  const fileList = (list, cls, unnamed) => {
+    const links = (Array.isArray(list) ? list : [])
       .map(l => ({ href: materialHref(course, l?.link), title: l?.title })).filter(l => l.href);
-    return links.length > 0 && h('p', { class: 'files' }, links.map((l, i) =>
-      h('a', { href: l.href, target: '_blank', rel: 'noopener' }, l.title || `File ${i + 1}`)));
+    return links.length > 0 && h('p', { class: cls }, links.map((l, i) =>
+      h('a', { href: l.href, target: '_blank', rel: 'noopener' }, l.title || `${unnamed} ${i + 1}`)));
   };
 
   const chapters = course.chapters.map(ch => {
-    chapterEls.set(ch.id, { left: h('span', {}), solved: h('span', {}) });
-    const { left, solved } = chapterEls.get(ch.id);
+    chapterEls.set(ch.id, { left: h('span', {}), solved: h('span', {}), markAll: h('div', { class: 'mark-all' }) });
+    const { left, solved, markAll } = chapterEls.get(ch.id);
     for (const ex of ch.exercises) rowEls.set(ex.id, row(ex));
     updateChapter(ch);
+    const sheets = fileList(ch.sheets, 'files sheets', 'Sheet');
     return h('section', { class: 'chapter' },
       h('h3', {}, chapterHref(course, ch)
         ? h('a', { href: chapterHref(course, ch), target: '_blank', rel: 'noopener', title: 'Open the material of this chapter' }, ch.title)
         : ch.title),
-      files(ch),
+      fileList(ch.links, 'files', 'File'),
       ch.pages > 0 && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Read'),
         h('div', { class: 'reading' },
@@ -253,10 +284,10 @@ export function renderCourse(root, course) {
             ` of ${ch.pages} ${unit(course)} read`),
           left,
           pagesHelp())),
-      ch.exercises.length > 0 && h('div', { class: 'part' },
+      (ch.exercises.length > 0 || sheets) && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Exercises', solved),
-        h('div', { class: 'list' }, ch.exercises.map(ex => rowEls.get(ex.id)))),
-      !ch.pages && !ch.exercises.length && h('p', { class: 'muted' }, 'Nothing in this chapter yet.'));
+        h('div', { class: 'list' }, sheets, ch.exercises.map(ex => rowEls.get(ex.id)), markAll)),
+      !ch.pages && !ch.exercises.length && !sheets && h('p', { class: 'muted' }, 'Nothing in this chapter yet.'));
   });
 
   // ---- sidebar: the plan, the study days, the settings ----

@@ -199,6 +199,31 @@ export function courseEditor(course, { changed, done }) {
       }, '×'));
   }
 
+  /** A file with exercises of a chapter: its name and where it is. */
+  function sheetRow(ch, sheet) {
+    return h('div', { class: 'ed-link ed-sheet' },
+      h('span', { class: 'muted' }, 'Sheet'),
+      text(sheet.title || '', { class: 'title', placeholder: 'name', title: 'Name of the exercise sheet' }, input => {
+        if (input.value.trim()) sheet.title = input.value.trim();
+        else delete sheet.title;
+        commit();
+      }),
+      text(sheet.link, { class: 'link', list: filesId, placeholder: 'file in the material folder, or a web address' }, input => {
+        sheet.link = input.value.trim();
+        commit();
+      }),
+      h('button', {
+        class: 'link',
+        title: 'Remove this exercise sheet',
+        onclick: () => {
+          ch.sheets = ch.sheets.filter(x => x !== sheet);
+          if (!ch.sheets.length) delete ch.sheets;
+          commit();
+          draw();
+        },
+      }, '×'));
+  }
+
   function chapter(ch) {
     const count = h('input', { type: 'number', class: 'count', min: 1, max: 99, value: 1, title: 'How many to add' });
     const add = () => {
@@ -206,6 +231,13 @@ export function courseEditor(course, { changed, done }) {
       for (let i = 0; i < n; i++) ch.exercises.push({ id: newId(course, 'e'), label: nextLabel(course, ch) });
       commit();
       draw();
+    };
+    const sheets = (Array.isArray(ch.sheets) ? ch.sheets : []).filter(s => s && typeof s.link === 'string');
+    const addSheet = () => {
+      ch.sheets = [...sheets, { title: `Sheet ${sheets.length + 1}`, link: '' }];
+      commit();
+      draw();
+      [...root.querySelectorAll(`[data-chapter="${ch.id}"] .ed-sheet input.link`)].at(-1).focus();
     };
     const remove = () => {
       const touched = ch.exercises.some(hasProgress) || (cs.reading[ch.id] || []).length > 0;
@@ -243,10 +275,13 @@ export function courseEditor(course, { changed, done }) {
           else delete ch.link;
           commit();
         })),
+      sheets.map(sheet => sheetRow(ch, sheet)),
       ch.exercises.map(ex => exerciseRow(ch, ex)),
       h('p', { class: 'ed-add' },
         h('button', { onclick: add }, 'Add'), count,
-        h('span', { class: 'muted' }, ch.exercises.length ? 'more exercises, numbered on from the last one' : 'exercises')));
+        h('span', { class: 'muted' }, ch.exercises.length ? 'more exercises, numbered on from the last one' : 'exercises'),
+        h('button', { class: 'link push', title: 'Link a file with exercises of this chapter. It is listed above them on the course page.', onclick: addSheet },
+          'link an exercise sheet')));
   }
 
   function addChapter() {
@@ -297,6 +332,7 @@ export function courseEditor(course, { changed, done }) {
       h('p', { class: 'muted' },
         'A chapter can link to its material: a file in the material folder, such as ', h('code', {}, 'notes/week1.pdf#page=12'),
         ' to open a PDF at page 12, or a web address. Its name on the course page then opens it. ',
+        'Exercise sheets can be linked in the same way: they are listed above the exercises of the chapter. ',
         'This is easiest left to the agent that imports the course.'),
       h('datalist', { id: filesId }, (course.meta.files || []).map(f => h('option', { value: f }))),
       ...course.chapters.map(chapter),

@@ -228,6 +228,8 @@ input.percent { width: 52px; text-align: right; }
 .chapter .files { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: -4px 0 10px; font-size: 13px; }
 .chapter .files a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .chapter .files a:hover { color: var(--fg); text-decoration-color: currentColor; }
+/* The exercise sheets of a chapter, above its exercises. */
+.chapter .sheets { margin: 0; padding: 7px 0 6px; }
 /* A chapter has two parts, named in the left margin: what to read, and what to solve. */
 .part { display: grid; grid-template-columns: 92px minmax(0, 1fr); padding: 6px 0; border-top: 1px solid var(--line); }
 .part-name { padding-top: 5px; font-weight: 600; }
@@ -268,6 +270,10 @@ button.rename:hover:not(:disabled) { background: none; box-shadow: 0 1px 0 var(-
 .ex:hover .nodate, .ex:focus-within .nodate { visibility: visible; }
 .ex .estimate { margin-left: 14px; font-size: 12px; white-space: nowrap; }
 .ex .estimate:empty { display: none; }
+/* Under the exercises of a chapter: mark those that are left, all at once. */
+.mark-all { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 31px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 12px; }
+.mark-all[hidden] { display: none; }
+.mark-all button:not(.link) { padding: 0 8px; }
 .legend { margin-bottom: 18px; font-size: 12px; }
 .legend b { color: var(--fg); }
 .rate { padding: 0 8px; }
@@ -349,6 +355,7 @@ button.danger { color: var(--problem); }
 .ed-link { display: flex; align-items: center; gap: 12px; padding: 3px 0 3px 18px; font-size: 12px; }
 .ed-link input { flex: 1; border-bottom-color: transparent; }
 .ed-link input:hover, .ed-link input:focus { border-bottom-color: var(--line); }
+.ed-sheet input.title { flex: none; width: 130px; }
 .ed-ex { display: flex; align-items: center; gap: 12px; padding: 2px 0 2px 18px; }
 .ed-ex input.label { width: 64px; font-weight: 600; }
 .ed-ex input.title { flex: 1; }

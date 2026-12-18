@@ -118,6 +118,12 @@ for an update, keep what is there and work in what is new.
   also give it `links`: a list of `{"title", "link"}`, one per file in reading
   order, which the page lists under the chapter's name. The pages of the
   chapter are then the sum over those files.
+- Exercise sheets: when the exercises of a chapter come from files of their
+  own (exercise sheets, labs), give the chapter `sheets`: a list of
+  `{"title", "link"}` as for `links`, one per file, which the page lists
+  above the chapter's exercises. Add the solutions too when the material has
+  them, each after its sheet ("Sheet 4", "Solutions 4"). They are links only
+  and do not count as pages.
 - Ids: chapter and exercise `id`s must be unique within the course and must
   stay the same when you re-import or edit, because the student's progress in
   `data/state.json` is keyed on them. The student may also have edited the

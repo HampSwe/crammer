@@ -1,7 +1,7 @@
 # <sub><img src="web/logo.svg" width="36" alt=""></sub> Crammer
 
 With the help of a coding agent, Crammer counts the pages and lists the
-exercises of your courses automatically from your course material. It also has more advanced features, such as taking
+exercises of your courses automatically from your course material, so that you know exactly what to do each day. It also has more advanced features, such as taking
 the difficulty of the exercises into account and working out when each
 exercise should be reviewed. The goal is that this tool should be dynamic: let your agent edit it however you like!
 
@@ -96,7 +96,8 @@ the target does not move while you work.
   or neutral). It is dated today; change the date if you are recording it
   afterwards, or click *no date* to leave it out of the statistics. Fill in
   the minutes you spent if you want time estimates. Click the name of an
-  exercise to rename it.
+  exercise to rename it. *mark all as neutral* under the exercises of a
+  chapter ticks all that are left at once, dated today or without a date.
 - Reviews: *review* on a solved exercise records a review, with its date and
   how it felt. An exercise can be reviewed several times.
 - Material: when a chapter has a link, its name opens the material of that
@@ -174,6 +175,10 @@ course as well.
         { "title": "1a Vectors", "link": "slides/01a.pdf" },
         { "title": "1b Norms", "link": "slides/01b.pdf" }
       ],
+      "sheets": [
+        { "title": "Sheet 1", "link": "exercises/sheet1.pdf" },
+        { "title": "Solutions 1", "link": "exercises/solutions1.pdf" }
+      ],
       "exercises": [
         { "id": "ch1-1", "label": "1.1", "title": "optional description",
           "estimate": { "difficulty": 3, "computation": 5 } }
@@ -183,11 +188,13 @@ course as well.
 }
 ```
 
-`short`, `color` and `unit` on the course, `link` and `links` on a chapter,
+`short`, `color` and `unit` on the course, `link`, `links` and `sheets` on a chapter,
 and `title` and `estimate` on an exercise are optional. A `link` is a file in `material/` (with `#page=`
 to open a PDF at a page) or a web address; the name of the chapter opens it.
 `links` are for a chapter that is read from several files: they are listed
-under its name. PDFs, images and text files open in
+under its name. `sheets` are the files with its exercises, exercise sheets
+and their solutions, say: they are listed above its exercises, and can also
+be added under *Edit course*. PDFs, images and text files open in
 the browser; other files are downloaded. The folder name is the id of the
 course. Progress is stored under the `id`s of chapters and exercises, so keep
 those the same when you change a course.

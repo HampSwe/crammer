@@ -179,6 +179,10 @@ def check_course(course):
         if not isinstance(links, list) or not all(
                 isinstance(l, dict) and isinstance(l.get("link"), str) and isinstance(l.get("title", ""), str) for l in links):
             raise ValueError(f'chapter {ch["id"]}: "links" must be a list of {{"title", "link"}}')
+        sheets = ch.get("sheets", [])
+        if not isinstance(sheets, list) or not all(
+                isinstance(s, dict) and isinstance(s.get("link"), str) and isinstance(s.get("title", ""), str) for s in sheets):
+            raise ValueError(f'chapter {ch["id"]}: "sheets" must be a list of {{"title", "link"}}')
         for ex in ch["exercises"]:
             if not isinstance(ex, dict) or not isinstance(ex.get("id"), str) or not isinstance(ex.get("label"), str):
                 raise ValueError(f'chapter {ch["id"]}: every exercise needs "id" and "label"')
