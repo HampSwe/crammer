@@ -1,7 +1,30 @@
 // Small pieces shared by the dashboard and the course page.
 
 import { h } from './dom.js';
-import { removeCourse } from './store.js';
+import { removeCourse, SUGGESTED, unit } from './store.js';
+
+/**
+ * The colour of a course: a colour field with the suggested colours next to it,
+ * as dots to click. `onpick(colour)` is called after a choice by either.
+ * Returns { input, field }: the field goes into the page, the input has the value.
+ */
+export function colorField(value, onpick) {
+  const input = h('input', { type: 'color', value, title: 'Any other colour', onchange: () => pick(input.value) });
+  const buttons = SUGGESTED.map(([color, name]) => h('button', {
+    type: 'button', class: 'dot', style: `background:${color}`, title: name, 'aria-label': name, onclick: () => pick(color),
+  }));
+  const mark = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(SUGGESTED[i][0] === input.value.toLowerCase())));
+  function pick(color) {
+    input.value = color;
+    mark();
+    onpick(color);
+  }
+  mark();
+  // One piece, so that the dots stay with their field where the line breaks.
+  return { input, field: h('span', { class: 'colour' },
+    h('label', {}, 'Colour ', input),
+    h('span', { class: 'dots', role: 'group', 'aria-label': 'Suggested colours' }, buttons)) };
+}
 
 /** Delete a course after asking. Resolves to true if it is gone. */
 export async function deleteCourse(course) {
@@ -27,8 +50,11 @@ export function pagesHelp() {
       h('ul', {},
         h('li', {}, 'In a text, such as lecture notes or a book, empty pages are not counted, and neither are pages with only ',
           'about three sentences or less: a title page, for instance, or the last lines of a chapter.'),
+        h('li', {}, 'Pages with only problems on them, such as the exercises at the end of a chapter, are not counted either, ',
+          'unless you asked for that: the exercises are listed on their own.'),
         h('li', {}, 'In slides, every single slide is counted, also an empty one.')),
-      h('p', {}, 'Pages and slides are used interchangeably: where Crammer says pages, a slide is one page.'),
+      h('p', {}, 'A course that is read from slides can say slides instead of pages: choose that under Edit course. ',
+        'Elsewhere a slide is one page.'),
       h('p', { class: 'muted' },
         'Page numbers are counted within the chapter: page 1 is the first page of the chapter that counts. ',
         'If the number of a chapter is not right, change it under Edit course, or ask your agent to count again.'),
@@ -44,7 +70,12 @@ export function pagesHelp() {
  * a file in the material folder of the course ('notes/week1.pdf#page=12').
  */
 export function chapterHref(course, ch) {
-  const link = (ch.link || '').trim();
+  return materialHref(course, ch.link);
+}
+
+/** The address of a link of a course: a web address as it is, a file in material/ through the server. */
+export function materialHref(course, given) {
+  const link = typeof given === 'string' ? given.trim() : '';
   if (!link) return null;
   if (/^https?:\/\//i.test(link)) return link;
   const [path, ...fragment] = link.replaceAll('\\', '/').split('#');
@@ -86,15 +117,16 @@ function meter(name, done, total, color) {
 /** Progress of a course in pages and exercises, from the totals of its plan. */
 export function meters(course, totals) {
   return h('div', { class: 'meters' },
-    totals.pages > 0 && meter('Pages', totals.read, totals.pages, course.color),
+    totals.pages > 0 && meter(unit(course) === 'slides' ? 'Slides' : 'Pages', totals.read, totals.pages, course.color),
     totals.exercises > 0 && meter('Exercises', totals.done, totals.exercises, course.color),
     totals.reviews > 0 && meter('Reviews', totals.reviewed, totals.reviews, course.color));
 }
 
 /** '1. Vectors p. 13–22; 2. Systems p. 1–2' for the page ranges of a plan. */
-export function pagesText(segments) {
+export function pagesText(segments, course) {
+  const slides = unit(course) === 'slides';
   return segments
-    .map(s => `${s.chapter.title.trim()} p. ${s.from === s.to ? s.from : `${s.from}–${s.to}`}`)
+    .map(s => `${s.chapter.title.trim()} ${s.from === s.to ? `${slides ? 'slide' : 'p.'} ${s.from}` : `${slides ? 'slides' : 'p.'} ${s.from}–${s.to}`}`)
     .join('; ');
 }
 

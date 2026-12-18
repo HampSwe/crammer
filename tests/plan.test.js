@@ -266,6 +266,46 @@ test('an exercise is not reviewed the day after, however close the exam is', () 
   assert.equal(computePlan(course(), cs, state('2026-12-22'), TODAY).today.reviewsQuota, 6);  // the same with the exam close
 });
 
+test('a number of reviews that is not whole is an average over the exercises', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
+  cs.reviewTarget = 1.5;
+  solved(cs, 6);                                           // on the 11th to the 16th: all can be reviewed today
+  let plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviews, 15);                   // 10 exercises, 1.5 times each
+  assert.equal(plan.today.reviewsQuota, 5);                // 15 over 3 days
+
+  // No exercise more than twice, and what is beyond the total does not count.
+  for (const id of ['e1', 'e2', 'e3']) cs.exercises[id].reviews = Array.from({ length: 3 }, () => ({ date: '2026-12-14', feel: 'medium' }));
+  plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviewed, 6);
+  assert.deepEqual(labels(plan), ['1.4', '1.5', '1.6']);   // 9 left over 3 days; the first three have had theirs
+
+  // Once the total is reached, nothing more is asked for, whoever got the reviews.
+  for (const id of ['e4', 'e5', 'e6']) cs.exercises[id].reviews = Array.from({ length: 2 }, () => ({ date: '2026-12-14', feel: 'medium' }));
+  cs.exercises.e7 = { done: { date: '2026-12-01', rating: 'medium', minutes: null }, reviews: Array.from({ length: 2 }, () => ({ date: '2026-12-14', feel: 'medium' })) };
+  cs.exercises.e8 = { done: { date: '2026-12-01', rating: 'medium', minutes: null }, reviews: [{ date: '2026-12-14', feel: 'medium' }] };
+  plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviewed, 15);
+  assert.equal(plan.today.reviewsQuota, 0);
+
+  // Below one: only some of the exercises are reviewed at all. Sums stay exact.
+  const few = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
+  few.reviewTarget = 0.3;
+  assert.equal(computePlan(course(), few, state('2026-12-22'), TODAY).totals.reviews, 3);
+  few.reviewTarget = 0.1;
+  assert.equal(computePlan(course(30), few, state('2026-12-22'), TODAY).totals.reviews, 3);
+
+  // Balanced, the step up or down is still a whole review.
+  const smart = { reviewTarget: 1.5, reviewSmart: true };
+  assert.equal(reviewsNeeded(smart, { done: { rating: 'easy' } }), 1);
+  assert.equal(reviewsNeeded(smart, { done: { rating: 'hard' } }), 2.5);
+  assert.equal(reviewsNeeded({ reviewTarget: 2.4, reviewSmart: true }, { done: { rating: 'easy' } }), 1.4);
+  assert.equal(reviewsNeeded({ reviewTarget: 0.5, reviewSmart: true }, { done: { rating: 'easy' } }), 0.5);
+  assert.equal(reviewsNeeded({ reviewTarget: 0.5, reviewSmart: true }, { done: { rating: 'hard' } }), 1.5);
+  assert.equal(reviewsNeeded({ reviewTarget: 2 }, undefined), 2);
+  assert.equal(reviewsNeeded({ reviewTarget: 1.26 }, undefined), 1.3);
+});
+
 test('balanced reviewing: hard ones more often, and a mix of old and recent', () => {
   const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
   cs.reviewTarget = 2;

@@ -2,6 +2,15 @@
 // blocked days, study days, progress). Both are written back to the server
 // after every change.
 
+// The colours suggested for a course, in the order of the rainbow.
+export const SUGGESTED = [
+  ['#ff0000', 'red'], ['#a8502c', 'rust'], ['#bd8400', 'gold'], ['#4f9a1c', 'green'], ['#0b9b9c', 'teal'],
+  ['#2c6a8c', 'blue'], ['#4263eb', 'indigo'], ['#8f35b8', 'purple'], ['#e0409a', 'pink'],
+];
+// A new course gets the first of these that no course has yet, then the other suggested ones.
+const FIRST = ['#a8502c', '#2c6a8c', '#ff0000'];
+// A course whose file names no colour gets one of these by its place among the courses.
+// They are what such courses have always had: do not change them.
 const COLORS = ['#a8502c', '#2c6a8c', '#5d7a2a', '#7b4a8a', '#a07a16', '#3a7d73'];
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'X-Crammer': '1' };
 
@@ -31,6 +40,9 @@ export function moveCourse(id, beforeId) {
   save();
   sortCourses();
 }
+
+/** What the reading of a course is counted in: 'slides' when its file says so, else 'pages'. */
+export const unit = course => (course?.unit === 'slides' ? 'slides' : 'pages');
 
 /** 'Linear Algebra' -> 'LA' */
 export const shortFor = name => name.split(/\s+/).slice(0, 3).map(w => w[0]).join('').toUpperCase();
@@ -153,7 +165,7 @@ export async function settled() {
 /** A colour no course uses yet, as the suggestion for a new one. */
 export function unusedColor() {
   const used = new Set(all.map(c => c.color));
-  return COLORS.find(c => !used.has(c)) || COLORS[all.length % COLORS.length];
+  return [...FIRST, ...SUGGESTED.map(([color]) => color)].find(c => !used.has(c)) || COLORS[all.length % COLORS.length];
 }
 
 /** Create an empty course (and its folder). Returns its id. */
@@ -231,11 +243,18 @@ async function flushCourse(course, queue) {
   onStatus('saved');
 }
 
-/** Put files into the material folder of a course, one after the other. Zip files are unpacked. */
+/**
+ * Put files into the material folder of a course, one after the other. Zip
+ * files are unpacked. Files out of a picked folder keep their place in it.
+ * Hidden files and folders (their names start with a dot) are left out.
+ * Returns how many files were stored and how many were left out.
+ */
 export async function uploadMaterial(course, files, progress) {
-  for (const [i, file] of [...files].entries()) {
-    progress(`Uploading ${file.name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ''}…`);
-    const res = await fetch(`${courseUrl(course.id)}/material?name=${encodeURIComponent(file.name)}`, {
+  const all = [...files].map(file => ({ file, path: file.webkitRelativePath || file.name }));
+  const wanted = all.filter(({ path }) => !path.split('/').some(part => part.startsWith('.')));
+  for (const [i, { file, path }] of wanted.entries()) {
+    progress(`Uploading ${path}${wanted.length > 1 ? ` (${i + 1} of ${wanted.length})` : ''}…`);
+    const res = await fetch(`${courseUrl(course.id)}/material?name=${encodeURIComponent(path)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream', 'X-Crammer': '1' },
       body: file,
@@ -243,6 +262,7 @@ export async function uploadMaterial(course, files, progress) {
     if (!res.ok) throw new Error(await problem(res));
     Object.assign(course.meta, await res.json()); // the number of files, and their names
   }
+  return { stored: wanted.length, skipped: all.length - wanted.length };
 }
 
 // ---- export and import ----

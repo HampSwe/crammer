@@ -224,6 +224,10 @@ input.percent { width: 52px; text-align: right; }
 .chapter > h3 { padding-bottom: 8px; }
 .chapter > h3 a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .chapter > h3 a:hover { text-decoration-color: currentColor; }
+/* The files of a chapter, under its name. */
+.chapter .files { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: -4px 0 10px; font-size: 13px; }
+.chapter .files a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.chapter .files a:hover { color: var(--fg); text-decoration-color: currentColor; }
 /* A chapter has two parts, named in the left margin: what to read, and what to solve. */
 .part { display: grid; grid-template-columns: 92px minmax(0, 1fr); padding: 6px 0; border-top: 1px solid var(--line); }
 .part-name { padding-top: 5px; font-weight: 600; }
@@ -299,6 +303,12 @@ code { font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--soft)
 input[type="color"] { width: 26px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; cursor: pointer; vertical-align: middle; }
 input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 2px; }
+/* The suggested colours next to a colour field. */
+.colour { display: inline-flex; align-items: center; gap: 12px; }
+.dots { display: inline-flex; align-items: center; gap: 7px; }
+button.dot { width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; }
+button.dot:hover { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--muted); }
+button.dot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--fg); }
 input.swatch { width: 10px; height: 10px; margin-right: 8px; border: 0; border-radius: 50%; vertical-align: baseline; }
 input.swatch::-webkit-color-swatch { border-radius: 50%; }
 .row-actions { text-align: right; padding-right: 0 !important; white-space: nowrap; }
@@ -321,7 +331,11 @@ button.danger { color: var(--problem); }
 .transfer .fields { align-items: center; gap: 8px 18px; margin-bottom: 6px; }
 .transfer .fields label { display: inline-flex; align-items: center; gap: 7px; }
 .transfer select { max-width: 260px; }
-.material .upload { margin-top: 10px; }
+.material .upload { display: flex; gap: 8px; margin-top: 10px; }
+/* A prompt to type to the agent, set like a command. */
+.prompt { display: flex; align-items: baseline; gap: 14px; margin: 8px 0 12px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--soft); }
+.prompt code { flex: 1; padding: 0; background: none; font-size: 13px; user-select: all; }
+.prompt .link { font-size: 12px; }
 .start h3, .editor h3 { margin: 26px 0 8px; }
 .editor .fields { gap: 8px 22px; }
 .editor .fields label { display: inline-flex; align-items: center; gap: 8px; }

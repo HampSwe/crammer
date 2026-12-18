@@ -3,7 +3,7 @@
 With the help of a coding agent, Crammer counts the pages and lists the
 exercises of your courses automatically from your course material. It also has more advanced features, such as taking
 the difficulty of the exercises into account and working out when each
-exercise should be reviewed.
+exercise should be reviewed. The goal is that this too should be dynamic: let your agent edit it however you like!
 
 Crammer runs locally in the browser.
 
@@ -31,11 +31,12 @@ folder in a coding agent such as Claude Code or Codex:
 
 - **It fills in your courses.** Download the material of a course (on Moodle,
   *Download course content* gives you one .zip), upload it on the page of the
-  course and ask the agent to import it. It lists the chapters, counts the
-  pages that really have to be read, lists the exercises and links each
-  chapter to its place in the material.
+  course (single files, a .zip or a whole folder) and prompt the agent with
+  `add <course name>`; the page shows the exact prompt after the upload. The
+  agent lists the chapters, counts the pages that really have to be read,
+  lists the exercises and links each chapter to its place in the material.
 - **It can estimate the exercises.** Ask for effort estimates and Crammer
-  spreads the work, not just the number of exercises, evenly over your days.
+  spreads the work, not just the number of exercises, evenly over your days (by default, the effort per exercise is hidden to you, to not affect your judgement)
 - **It runs Crammer for you.** Ask it to start Crammer and it keeps it
   running, and restarts it when the program changes.
 
@@ -101,7 +102,8 @@ the target does not move while you work.
 
 **Reviewing.** Say how many times each exercise should be reviewed before the
 exam, and the reviews are spread over your study days like the rest of the
-work. Normally the exercises reviewed least come first. *Balance by how it
+work. The number need not be whole: with 1.5, half of the exercises are
+reviewed once and half of them twice. Normally the exercises reviewed least come first. *Balance by how it
 went* also uses your ratings: easy exercises get one review less, hard and
 unsolved ones one more, and each day mixes exercises that have waited long
 with a few recent ones. An exercise comes up two days after you solved or
@@ -159,12 +161,17 @@ course as well.
   "name": "Linear Algebra",
   "short": "LA",
   "color": "#ff0000",
+  "unit": "pages",
   "chapters": [
     {
       "id": "ch1",
       "title": "1. Vectors",
       "pages": 22,
       "link": "lecture-notes.pdf#page=5",
+      "links": [
+        { "title": "1a Vectors", "link": "slides/01a.pdf" },
+        { "title": "1b Norms", "link": "slides/01b.pdf" }
+      ],
       "exercises": [
         { "id": "ch1-1", "label": "1.1", "title": "optional description",
           "estimate": { "difficulty": 3, "computation": 5 } }
@@ -174,17 +181,23 @@ course as well.
 }
 ```
 
-`short`, `color`, `link` on a chapter, and `title` and `estimate` on an
-exercise are optional. A `link` is a file in `material/` (with `#page=` to
-open a PDF at a page) or a web address. PDFs, images and text files open in
+`short`, `color` and `unit` on the course, `link` and `links` on a chapter,
+and `title` and `estimate` on an exercise are optional. A `link` is a file in `material/` (with `#page=`
+to open a PDF at a page) or a web address; the name of the chapter opens it.
+`links` are for a chapter that is read from several files: they are listed
+under its name. PDFs, images and text files open in
 the browser; other files are downloaded. The folder name is the id of the
 course. Progress is stored under the `id`s of chapters and exercises, so keep
 those the same when you change a course.
 
 `tools/count_pages.py` counts the pages of a PDF that have to be read, leaving
 out blank pages and pages with only a few sentences (needs `pip install pypdf`).
-Pages and slides are used interchangeably: in slides, every single slide
-counts as one page, also an empty one. The "?" next to the pages of a chapter explains what counts.
+Pages of lecture notes with only problems on them are left out as well unless
+you want them counted; the agent asks when it meets such pages.
+In slides, every single slide counts as one page, also an empty one. A course
+with `"unit": "slides"` (*Read from* under *Edit course*) says slides wherever
+it would say pages. The "?" next to the pages of a chapter explains what
+counts.
 
 After an agent has changed a course, reload the page. If it has changed the
 program itself, Crammer has to be restarted: press Ctrl+C in the terminal

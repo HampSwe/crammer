@@ -163,6 +163,8 @@ def check_course(course):
             raise ValueError(f'missing "{key}"')
     if not isinstance(course.get("chapters"), list):
         raise ValueError('missing "chapters"')
+    if not isinstance(course.get("unit", ""), str):
+        raise ValueError('"unit" must be "pages" or "slides"')
     seen = set()
     for ch in course["chapters"]:
         if not isinstance(ch, dict) or not isinstance(ch.get("id"), str) or not isinstance(ch.get("title"), str):
@@ -173,6 +175,10 @@ def check_course(course):
             raise ValueError(f'chapter {ch["id"]}: "exercises" must be a list')
         if not isinstance(ch.get("link", ""), str):
             raise ValueError(f'chapter {ch["id"]}: "link" must be text')
+        links = ch.get("links", [])
+        if not isinstance(links, list) or not all(
+                isinstance(l, dict) and isinstance(l.get("link"), str) and isinstance(l.get("title", ""), str) for l in links):
+            raise ValueError(f'chapter {ch["id"]}: "links" must be a list of {{"title", "link"}}')
         for ex in ch["exercises"]:
             if not isinstance(ex, dict) or not isinstance(ex.get("id"), str) or not isinstance(ex.get("label"), str):
                 raise ValueError(f'chapter {ch["id"]}: every exercise needs "id" and "label"')
@@ -452,6 +458,22 @@ def safe_parts(name):
                 or part.split(".")[0].lower() in WINDOWS_RESERVED):
             return None
     return parts
+
+
+def material_parts(name):
+    """
+    The parts of the path of an uploaded file within material/: a file name, or
+    folders and a file name when a whole folder is uploaded. None if it cannot
+    be stored there: a path that leads out of the folder, a hidden file or
+    folder, or on Windows a name that the system gives another meaning.
+    """
+    parts = [part for part in name.replace("\\", "/").split("/") if part]
+    for part in parts:
+        if part.startswith(".") or any(ord(c) < 32 for c in part):
+            return None
+        if os.name == "nt" and safe_parts(part) is None:  # "C:x" would replace the whole path
+            return None
+    return parts or None
 
 
 def unpack(archive, dest, wanted):
@@ -933,24 +955,39 @@ class Handler(BaseHTTPRequestHandler):
         self.reply_json(answer, status)
 
     def receive_material(self, folder, name):
-        """Store an uploaded file in the material folder; a zip archive is unpacked."""
-        name = Path(name.replace("\\", "/")).name
-        if not name or name.startswith("."):
-            return self.fail(400, "the file needs a name")
+        """
+        Store an uploaded file in the material folder; a zip archive is unpacked.
+        The name may be a path, for a file out of an uploaded folder: the folders
+        are made as needed.
+        """
+        parts = material_parts(name)
+        if not parts:
+            self.receive(os.devnull)  # read the upload, so that the answer arrives
+            return self.fail(400, f"Could not store {name or 'the file'}: it cannot be kept under that name")
+        name = "/".join(parts)
         folder.mkdir(exist_ok=True)
-        part = folder / (name + ".part")
+        target = folder.joinpath(*parts)
+        part = target.with_name(target.name + ".part")
+        try:
+            # Not through a link that leads out of the material folder either.
+            if not target.parent.resolve().is_relative_to(folder.resolve()):
+                raise OSError("its folder is outside the material folder")
+            target.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            self.receive(os.devnull)
+            return self.fail(400, f"Could not store {name}: {getattr(e, 'strerror', None) or e}")
         try:
             self.receive(part)
-            if name.lower().endswith(".zip"):
+            if target.name.lower().endswith(".zip"):
                 # extractall drops absolute paths and ".." from member names.
                 with zipfile.ZipFile(part) as archive:
-                    archive.extractall(folder / name[:-4])
+                    archive.extractall(target.with_name(target.name[:-4]))
                 part.unlink()
             else:
-                os.replace(part, folder / name)
+                os.replace(part, target)
         except (OSError, zipfile.BadZipFile) as e:
             part.unlink(missing_ok=True)
-            reason = "it is not a valid zip file" if isinstance(e, zipfile.BadZipFile) else str(e)
+            reason = "it is not a valid zip file" if isinstance(e, zipfile.BadZipFile) else getattr(e, "strerror", None) or str(e)
             return self.fail(400, f"Could not store {name}: {reason}")
         self.reply_json(material_meta(folder))
 

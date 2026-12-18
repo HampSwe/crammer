@@ -99,16 +99,25 @@ const lastFeel = st => st.reviews?.at(-1)?.feel ?? st.done.rating;
 /** The last day a solved exercise was solved or reviewed; '' when no date was recorded. */
 const lastTouched = st => [st.done.date, ...(st.reviews || []).map(r => r.date)].filter(Boolean).sort().at(-1) || '';
 
+/** The number of reviews per exercise set for a course, in tenths: 1.5 is three reviews for every two exercises. */
+export const reviewTarget = cs => Math.max(0, Math.round(cs.reviewTarget * 10) / 10 || 0);
+
 /**
  * How often an exercise is to be reviewed before the exam: the number set for
  * the course. With the balanced setting, an exercise that went easily needs
- * one review less (but at least one), a hard or unsolved one a review more.
+ * one review less (but at least one, or the number set when that is below
+ * one), a hard or unsolved one a review more.
+ *
+ * The number need not be whole. It is then an average: the plan asks for the
+ * sum over all exercises, rounded, and reviews no exercise more often than
+ * its own number rounded up.
  */
 export function reviewsNeeded(cs, st) {
-  const base = Math.max(0, Math.round(cs.reviewTarget) || 0);
+  const base = reviewTarget(cs);
   if (!base || !cs.reviewSmart || !st?.done) return base;
   const feel = lastFeel(st);
-  return feel === 'easy' ? Math.max(1, base - 1) : feel === 'hard' || feel === 'unsolved' ? base + 1 : base;
+  const more = Math.round((base + 1) * 10) / 10, less = Math.round((base - 1) * 10) / 10;
+  return feel === 'easy' ? Math.max(Math.min(1, base), less) : feel === 'hard' || feel === 'unsolved' ? more : base;
 }
 
 /**
@@ -176,13 +185,14 @@ export function computePlan(course, cs, state, today) {
 
   const remaining = [], doneToday = [], reviewable = [];
   let total = 0, done = 0, unsolved = 0, minutesLogged = 0;
-  let reviews = 0, reviewed = 0, reviewedToday = 0;
+  let tenths = 0, reviewed = 0, reviewedToday = 0; // tenths: the reviews asked for, summed in tenths to stay exact
   for (const ex of course.chapters.flatMap(ch => ch.exercises)) {
     const st = cs.exercises[ex.id];
     const d = st?.done;
-    const need = reviewsNeeded(cs, st);
+    const wanted = Math.round(reviewsNeeded(cs, st) * 10);
+    const need = Math.ceil(wanted / 10); // the most this exercise is reviewed
     const n = d ? (st.reviews || []).length : 0;
-    reviews += need;
+    tenths += wanted;
     reviewed += Math.min(n, need);
     total++;
     if (!d) { remaining.push(ex); continue; }
@@ -195,6 +205,8 @@ export function computePlan(course, cs, state, today) {
     const touched = lastTouched(st);
     if (n < need && (!touched || diffDays(touched, today) >= REVIEW_GAP)) reviewable.push({ ex, st, n, touched, i: total });
   }
+  const reviews = Math.round(tenths / 10);
+  reviewed = Math.min(reviewed, reviews);
   const predicted = remaining.map(model.predict);
   const minutesLeft = remaining.length && predicted.every(m => m != null) ? sum(predicted) : null;
 

@@ -1,9 +1,9 @@
 // Filling a course: the instructions shown for an empty one, the material
 // upload, and the editor for chapters and exercises.
 
-import { h } from './dom.js';
-import { deleteCourse, pagesHelp } from './widgets.js';
-import { store, cstate, save, saveCourse, createCourse, unusedColor, uploadMaterial, shortFor } from './store.js';
+import { h, select } from './dom.js';
+import { deleteCourse, pagesHelp, colorField } from './widgets.js';
+import { store, cstate, save, saveCourse, createCourse, unusedColor, uploadMaterial, shortFor, unit } from './store.js';
 
 function newId(course, prefix) {
   const used = new Set(course.chapters.flatMap(ch => [ch.id, ...ch.exercises.map(ex => ex.id)]));
@@ -23,14 +23,14 @@ function nextLabel(course, ch) {
 /** The setup page of a new course: its name and colour. The course is created on confirming. */
 export function renderNewCourse(root) {
   const name = h('input', { type: 'text', class: 'name', placeholder: 'e.g. Linear Algebra' });
-  const color = h('input', { type: 'color', value: unusedColor() });
+  const color = colorField(unusedColor(), () => {});
   const note = h('p', { class: 'problem' });
   const create = h('button', {
     onclick: async () => {
       if (!name.value.trim()) return name.focus();
       create.disabled = true;
       try {
-        const id = await createCourse(name.value.trim(), color.value);
+        const id = await createCourse(name.value.trim(), color.input.value);
         location.hash = `#/course/${encodeURIComponent(id)}`;
       } catch (e) {
         note.textContent = e.message;
@@ -41,31 +41,72 @@ export function renderNewCourse(root) {
   name.addEventListener('keydown', e => { if (e.key === 'Enter') create.click(); });
   root.replaceChildren(h('div', { class: 'editor' },
     h('div', { class: 'course-head' }, h('h2', {}, 'New course')),
-    h('p', { class: 'fields' }, h('label', {}, 'Name ', name), h('label', {}, 'Colour ', color)),
+    h('p', { class: 'fields' }, h('label', {}, 'Name ', name), color.field),
     h('p', { class: 'muted' }, 'Creating the course makes a folder for it, where its material goes. You add the chapters and exercises after that.'),
     h('p', { class: 'ed-foot' }, create, h('a', { href: '#/', class: 'muted' }, 'cancel')),
     note));
   name.focus();
 }
 
-/** Where the course material is, with a button to upload more of it. */
+/** What to type to the agent so that it turns the material into the course. */
+const agentPrompt = course => `${course.chapters.length ? 'update' : 'add'} ${course.name}`;
+
+/** A prompt for the agent, set like a command, with a way to copy it. */
+function promptBox(text) {
+  const copy = h('button', { class: 'link', type: 'button', onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = 'copied';
+    } catch {
+      copy.textContent = 'select it to copy';
+    }
+  } }, 'copy');
+  return h('div', { class: 'prompt' }, h('code', {}, text), copy);
+}
+
+/** After an upload: what to do with the agent now. */
+function agentDialog(course, uploaded) {
+  const dialog = h('dialog', {});
+  dialog.append(h('div', { class: 'dialog-body' },
+    h('h2', {}, uploaded),
+    h('p', {}, 'Now let a coding agent turn the material into chapters and exercises:'),
+    h('ol', {},
+      h('li', {}, 'Open the project folder ', h('code', {}, store.root), ' in a coding agent such as Claude Code or Codex.'),
+      h('li', {}, 'Enter this prompt:', promptBox(agentPrompt(course))),
+      h('li', {}, 'When the agent is done, reload this page.')),
+    h('p', { class: 'muted' }, 'Or skip the agent and enter the chapters yourself under Edit course.'),
+    h('p', { class: 'dialog-foot' }, h('button', { onclick: () => dialog.close() }, 'OK'))));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+/** Where the course material is, with buttons to upload more of it: files, or a whole folder. */
 export function materialBox(course) {
   const box = h('div', { class: 'material' });
   const draw = (note, isProblem, busy) => {
-    const picker = h('input', {
-      type: 'file',
-      multiple: true,
-      hidden: true,
-      onchange: async () => {
-        if (!picker.files.length) return;
-        try {
-          await uploadMaterial(course, picker.files, text => draw(text, false, true));
-          draw('Uploaded.');
-        } catch (e) {
-          draw(e.message, true);
-        }
-      },
-    });
+    // A file dialog picks either files or a folder, never both: hence two buttons.
+    const picker = folder => {
+      const input = h('input', {
+        type: 'file',
+        multiple: true,
+        webkitdirectory: folder,
+        hidden: true,
+        onchange: async () => {
+          if (!input.files.length) return;
+          try {
+            const { stored, skipped } = await uploadMaterial(course, input.files, text => draw(text, false, true));
+            const left = skipped ? ` ${skipped} hidden ${skipped === 1 ? 'file was' : 'files were'} left out.` : '';
+            draw(stored ? `Uploaded${stored > 1 ? ` ${stored} files` : ''}.${left}` : `Nothing to upload.${left}`);
+            if (stored) agentDialog(course, `Uploaded ${stored === 1 ? '1 file' : `${stored} files`}`);
+          } catch (e) {
+            draw(e.message, true);
+          }
+        },
+      });
+      return input;
+    };
+    const files = picker(false), folder = picker(true);
     const n = course.meta.material;
     box.replaceChildren(...[
       h('p', {},
@@ -74,7 +115,10 @@ export function materialBox(course) {
         n ? '. Add more there, or upload them here.' : ', or upload them here.'),
       // On a line of its own: the folder is a long path, and after it the button would
       // land wherever the line happens to break.
-      h('p', { class: 'upload' }, h('button', { disabled: busy, onclick: () => picker.click() }, 'Upload files'), picker),
+      h('p', { class: 'upload' },
+        h('button', { disabled: busy, onclick: () => files.click() }, 'Upload .zip-file or other files'),
+        h('button', { disabled: busy, title: 'A whole folder, with the folders inside it', onclick: () => folder.click() }, 'Upload folder'),
+        files, folder),
       note && h('p', { class: isProblem ? 'problem' : 'muted' }, note),
     ].filter(Boolean));
   };
@@ -93,11 +137,13 @@ export function gettingStarted(course, onEdit) {
     materialBox(course),
     h('p', {},
       'Then open the project folder ', h('code', {}, store.root),
-      ` in a coding agent such as Claude Code and ask it to import “${course.name}”. `,
+      ' in a coding agent such as Claude Code or Codex and prompt it to'),
+    promptBox(agentPrompt(course)),
+    h('p', {},
       'It goes through the material, lists the chapters with their exercises, and counts the pages you have to read, ',
       'leaving out blank and nearly empty ones. The file ', h('code', {}, 'AGENTS.md'), ' in that folder tells it how.'),
     h('p', {},
-      'Pages and slides are used interchangeably: when a chapter is read from slides, each slide is one page. ', pagesHelp()),
+      'When a course is read from slides, each slide is one page, and the course can say slides instead of pages. ', pagesHelp()),
     h('p', { class: 'muted' },
       'Tip: letting an agent work in this folder is worth it in general. It can recount pages, add or correct ',
       'exercises, or estimate how much work each exercise is. Just ask it.'),
@@ -107,7 +153,7 @@ export function gettingStarted(course, onEdit) {
       'You can also simply ask the agent to start Crammer for you; it then restarts it whenever that is needed.'),
     h('h3', {}, 'Or enter it yourself'),
     h('p', {},
-      'Add the chapters with their page counts and exercises by hand. For slides, the page count is the number of slides. ',
+      'Add the chapters with their page counts and exercises by hand. For slides, count the slides and choose slides at the top. ',
       'You can adjust an imported course the same way.'),
     h('p', {}, h('button', { onclick: onEdit }, 'Edit course')));
 }
@@ -183,13 +229,13 @@ export function courseEditor(course, { changed, done }) {
         }),
         h('label', {},
           h('input', {
-            type: 'number', class: 'pages', min: 0, value: ch.pages, title: 'Pages to read',
+            type: 'number', class: 'pages', min: 0, value: ch.pages, title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} to read`,
             onchange: e => {
               ch.pages = Math.max(0, Math.round(+e.target.value) || 0);
               e.target.value = ch.pages;
               commit();
             },
-          }), ' pages'),
+          }), ` ${unit(course)}`),
         h('button', { class: 'link', onclick: remove }, 'remove chapter')),
       h('label', { class: 'ed-link' }, h('span', { class: 'muted' }, 'Link'),
         text(ch.link || '', { class: 'link', list: filesId, placeholder: 'file in the material folder, or a web address (optional)' }, input => {
@@ -219,6 +265,7 @@ export function courseEditor(course, { changed, done }) {
       input.value = course.short;
       commit();
     });
+    const color = colorField(course.color, picked => { course.color = picked; commit(); });
     root.replaceChildren(
       h('p', { class: 'fields' },
         h('label', {}, 'Name ', text(course.name, { class: 'name' }, input => {
@@ -228,10 +275,14 @@ export function courseEditor(course, { changed, done }) {
           commit();
         })),
         h('label', {}, 'Short ', short),
-        h('label', {}, 'Colour ', h('input', {
-          type: 'color', value: course.color,
-          onchange: e => { course.color = e.target.value; commit(); },
-        }))),
+        color.field,
+        h('label', { title: 'What the reading of this course is counted in. It only changes the word.' }, 'Read from ',
+          select([['pages', 'pages'], ['slides', 'slides']], unit(course), v => {
+            if (v === 'slides') course.unit = 'slides';
+            else delete course.unit;
+            commit();
+            draw();
+          }))),
       h('h3', {}, 'Course material'),
       materialBox(course),
       h('p', { class: 'muted' },
@@ -239,8 +290,10 @@ export function courseEditor(course, { changed, done }) {
         'Reload this page after it has changed the course.'),
       h('h3', {}, 'Chapters and exercises'),
       h('p', { class: 'muted' },
-        'Give each chapter the number of pages there are to read. Pages and slides are used interchangeably: ',
-        'for slides, that is the number of slides. ', pagesHelp()),
+        unit(course) === 'slides'
+          ? 'Give each chapter the number of slides there are to read. '
+          : 'Give each chapter the number of pages there are to read. For a course read from slides, choose slides above. ',
+        pagesHelp()),
       h('p', { class: 'muted' },
         'A chapter can link to its material: a file in the material folder, such as ', h('code', {}, 'notes/week1.pdf#page=12'),
         ' to open a PDF at page 12, or a web address. Its name on the course page then opens it. ',

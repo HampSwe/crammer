@@ -1,5 +1,5 @@
 import { h, select } from './dom.js';
-import { store, cstate, save, saveCourse, textOn } from './store.js';
+import { store, cstate, save, saveCourse, textOn, SUGGESTED, unit } from './store.js';
 import * as D from './dates.js';
 import { computePlan, activity, blockedShare } from './plan.js';
 import { weeksGrid } from './calendar.js';
@@ -16,8 +16,8 @@ const MAX_WEEKS = 26;
 const CHART_DAYS = 28; // how far back the charts of finished work go
 let weekOffset = 0; // the top row of the calendar, in weeks from the current week
 
-const work = (pages, exercises, reviews) =>
-  [pages > 0 && `${pages}p`, exercises > 0 && `${exercises}ex`, reviews > 0 && `${reviews}rev`].filter(Boolean).join(' ');
+const work = (pages, exercises, reviews, slides) =>
+  [pages > 0 && `${pages}${slides ? 'sl' : 'p'}`, exercises > 0 && `${exercises}ex`, reviews > 0 && `${reviews}rev`].filter(Boolean).join(' ');
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export function renderDashboard(root) {
@@ -52,7 +52,7 @@ export function renderDashboard(root) {
     return h('tr', {},
       h('td', {},
         h('input', {
-          type: 'color', class: 'swatch', value: course.color, title: 'Change the colour',
+          type: 'color', class: 'swatch', value: course.color, title: 'Change the colour', list: 'suggested-colours',
           onchange: e => { course.color = e.target.value; saveCourse(course); courseListChanged(); },
         }),
         h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, course.name)),
@@ -62,7 +62,9 @@ export function renderDashboard(root) {
       // The days picked for this course that are still to come before the exam and are not blocked.
       h('td', {}, !exam ? h('span', { class: 'muted' }, '—')
         : plan.days.length ? [daysLeft(plan), plan.days[0] !== today && h('div', { class: 'muted' }, `next ${D.short(plan.days[0])}`)]
-        : h('span', { class: plan.problem === 'no-days' ? 'problem' : 'muted' }, 'none left')),
+        : h('span', { class: plan.problem === 'no-days' ? 'problem' : 'muted' },
+            'none left — go to the ', h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, 'course page'),
+            ' and choose the days you want to study')),
       h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')));
   };
   const blockedToday = state.blocked[today];
@@ -79,14 +81,14 @@ export function renderDashboard(root) {
     if (plan.problem === 'no-exam') note = h('span', { class: 'muted' }, 'no exam set — click its day in the calendar');
     else if (plan.problem === 'no-days') note = h('span', { class: 'problem' }, 'no study days left before the exam');
     else if (!t.scheduled) {
-      const did = work(t.pagesDone, t.exercisesDone, t.reviewsDone);
+      const did = work(t.pagesDone, t.exercisesDone, t.reviewsDone, unit(course) === 'slides');
       note = h('span', { class: 'muted' }, blockedShare(blockedToday) === 1 ? 'blocked' : 'not a study day',
         did && ` (did ${did})`, plan.days[0] && ` · next ${D.short(plan.days[0])}`);
     } else if (!(t.pagesQuota || t.exercisesQuota || t.reviewsQuota)) note = h('span', { class: 'met' }, 'nothing left');
     if (note) return h('tr', {}, name, h('td', { colspan: 3 }, note));
     const minutes = plan.byDay[today]?.minutes;
     return h('tr', {}, name,
-      figure(t.pagesDone, t.pagesQuota, pagesText(t.reading)), // page numbers are counted within each chapter
+      figure(t.pagesDone, t.pagesQuota, pagesText(t.reading, course)), // page numbers are counted within each chapter
       figure(t.exercisesDone, t.exercisesQuota, t.next.map(ex => ex.label).join(', '), minutes != null && `~${D.duration(minutes)}`),
       figure(t.reviewsDone, t.reviewsQuota, t.review.map(ex => ex.label).join(', ')));
   };
@@ -120,7 +122,7 @@ export function renderDashboard(root) {
       blockedToday && ` — ${blockedShare(blockedToday) < 1 ? `${blockedToday.percent}% ` : ''}blocked`,
       blockedToday && blockName(blockedToday) !== 'blocked' && ` (${blockName(blockedToday)})`)),
     courses.length > 0 && h('table', { class: 'today todos' },
-      h('thead', {}, h('tr', {}, ['Course', 'Pages', 'Exercises', 'Reviews'].map(t => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Course', 'Pages/slides', 'Exercises', 'Reviews'].map(t => h('th', {}, t)))),
       h('tbody', {}, rows.map(todayRow), totalRow)),
     eventsToday.length > 0 && h('table', { class: 'today todos also' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Also today'), h('th', {}))),
@@ -132,13 +134,16 @@ export function renderDashboard(root) {
     title, unit, days: chartDays,
     series: rows.map(({ course, done }) => ({ name: course.name, color: course.color, values: chartDays.map(d => Math.max(0, done[d]?.[key] || 0)) })),
   });
+  // The reading chart adds up all courses: it is named after what they are read in.
+  const units = new Set(courses.map(unit));
+  const readTitle = units.size > 1 ? 'Pages and slides read' : units.has('slides') ? 'Slides read' : 'Pages read';
   const reviewing = rows.some(r => r.plan.totals.reviews > 0 || chartDays.some(d => r.done[d]?.reviews));
   const doneSection = courses.length > 0 && h('section', {},
     h('h2', {}, 'Statistics', h('span', { class: 'muted when' }, `done per day, the last ${CHART_DAYS / 7} weeks`)),
     courses.length > 1 && h('p', { class: 'chart-legend' },
       courses.map(c => h('span', {}, h('i', { class: 'dot', style: `background:${c.color}` }), c.name))),
     h('div', { class: 'charts' },
-      chart('Pages read', 'pages', 'pages'),
+      chart(readTitle, 'pages', 'pages'),
       chart('Exercises solved', 'exercises', 'exercises'),
       reviewing && chart('Exercises reviewed', 'reviews', 'reviews')));
 
@@ -152,11 +157,11 @@ export function renderDashboard(root) {
     for (const { course, plan, done } of rows) {
       if (date < today) {
         const d = done[date];
-        const text = d && work(d.pages, d.exercises, d.reviews);
+        const text = d && work(d.pages, d.exercises, d.reviews, unit(course) === 'slides');
         if (text) lines.push(h('span', { class: 'line past' }, tag(course), ' ', text));
       } else {
         const p = plan.byDay[date];
-        const text = p && work(p.pages, p.exercises.length, p.reviews);
+        const text = p && work(p.pages, p.exercises.length, p.reviews, unit(course) === 'slides');
         if (text) {
           lines.push(h('span', { class: 'line' }, tag(course), ' ', text,
             p.minutes != null && h('span', { class: 'muted' }, ` ~${D.duration(p.minutes)}`)));
@@ -208,7 +213,9 @@ export function renderDashboard(root) {
           redraw();
         } })));
 
-  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection, doneSection));
+  // The colour dot of a course offers these first; the browser adds a way to any other colour.
+  const colours = h('datalist', { id: 'suggested-colours' }, SUGGESTED.map(([color]) => h('option', { value: color })));
+  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection, doneSection, colours));
 
   // ---- the dialog for one day: what is on it, then what to add ----
   function openDay(date) {

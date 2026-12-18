@@ -1,10 +1,10 @@
 import { h, select } from './dom.js';
-import { store, cstate, save, saveCourse, setArchived, textOn } from './store.js';
+import { store, cstate, save, saveCourse, setArchived, textOn, unit } from './store.js';
 import * as D from './dates.js';
-import { computePlan, pagesRead, setPagesRead, blockedShare, RATINGS } from './plan.js';
+import { computePlan, pagesRead, setPagesRead, blockedShare, reviewTarget, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
-import { meters, pagesText, chapterHref, daysLeft, pagesHelp } from './widgets.js';
+import { meters, pagesText, chapterHref, materialHref, daysLeft, pagesHelp } from './widgets.js';
 
 let editingId = null; // the course whose editor is open
 
@@ -226,6 +226,14 @@ export function renderCourse(root, course) {
     solved.className = n === ch.exercises.length ? 'met' : 'muted';
   }
 
+  // The files of a chapter that is read from several: each opens in a new tab.
+  const files = ch => {
+    const links = (Array.isArray(ch.links) ? ch.links : [])
+      .map(l => ({ href: materialHref(course, l?.link), title: l?.title })).filter(l => l.href);
+    return links.length > 0 && h('p', { class: 'files' }, links.map((l, i) =>
+      h('a', { href: l.href, target: '_blank', rel: 'noopener' }, l.title || `File ${i + 1}`)));
+  };
+
   const chapters = course.chapters.map(ch => {
     chapterEls.set(ch.id, { left: h('span', {}), solved: h('span', {}) });
     const { left, solved } = chapterEls.get(ch.id);
@@ -235,13 +243,14 @@ export function renderCourse(root, course) {
       h('h3', {}, chapterHref(course, ch)
         ? h('a', { href: chapterHref(course, ch), target: '_blank', rel: 'noopener', title: 'Open the material of this chapter' }, ch.title)
         : ch.title),
+      files(ch),
       ch.pages > 0 && h('div', { class: 'part' },
         h('div', { class: 'part-name' }, 'Read'),
         h('div', { class: 'reading' },
           h('label', {},
-            h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch), title: 'Pages you have read',
+            h('input', { type: 'number', class: 'pages', min: 0, max: ch.pages, value: pagesRead(cs, ch), title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} you have read`,
               onchange: e => { e.target.value = setPagesRead(cs, ch, e.target.value, today); changed(); updateChapter(ch); } }),
-            ` of ${ch.pages} pages read`),
+            ` of ${ch.pages} ${unit(course)} read`),
           left,
           pagesHelp())),
       ch.exercises.length > 0 && h('div', { class: 'part' },
@@ -268,13 +277,13 @@ export function renderCourse(root, course) {
     if (perDay && (perDay.pages || perDay.exercises || perDay.reviews)) {
       add(t.scheduled ? 'Today' : 'Per day',
         t.scheduled
-          ? [perDay.pages > 0 && h('div', { class: t.pagesDone >= perDay.pages ? 'met' : '' }, `${t.pagesDone} / ${perDay.pages} pages`),
-             t.reading.length > 0 && h('div', { class: 'muted', title: 'Pages are counted within each chapter' }, pagesText(t.reading)),
+          ? [perDay.pages > 0 && h('div', { class: t.pagesDone >= perDay.pages ? 'met' : '' }, `${t.pagesDone} / ${perDay.pages} ${unit(course)}`),
+             t.reading.length > 0 && h('div', { class: 'muted', title: `${unit(course) === 'slides' ? 'Slides' : 'Pages'} are counted within each chapter` }, pagesText(t.reading, course)),
              perDay.exercises > 0 && h('div', { class: t.exercisesDone >= perDay.exercises ? 'met' : '' }, `${t.exercisesDone} / ${perDay.exercises} exercises`),
              t.next.length > 0 && h('div', { class: 'muted' }, t.next.map(ex => ex.label).join(', ')),
              perDay.reviews > 0 && h('div', { class: t.reviewsDone >= perDay.reviews ? 'met' : '' }, `${t.reviewsDone} / ${perDay.reviews} reviews`),
              t.review.length > 0 && h('div', { class: 'muted' }, t.review.map(ex => ex.label).join(', '))]
-          : [perDay.pages > 0 && h('div', {}, `${perDay.pages} pages`), perDay.exercises > 0 && h('div', {}, `${perDay.exercises} exercises`),
+          : [perDay.pages > 0 && h('div', {}, `${perDay.pages} ${unit(course)}`), perDay.exercises > 0 && h('div', {}, `${perDay.exercises} exercises`),
              perDay.reviews > 0 && h('div', {}, `${perDay.reviews} reviews`)],
         perDay.minutes != null && h('div', { class: 'muted' }, `~${D.duration(perDay.minutes)} of exercises`));
     }
@@ -358,19 +367,25 @@ export function renderCourse(root, course) {
         onchange: e => { cs[key] = e.target.checked; changed(); refocus(key); } }),
       label);
 
-    const target = Math.max(0, Math.round(cs.reviewTarget) || 0);
+    const target = Math.min(9, reviewTarget(cs));
+    const whole = Math.floor(target), times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
     const reviewing = h('div', { class: 'settings' },
       h('h3', {}, 'Reviewing'),
       h('p', {}, 'How many times should each exercise be reviewed before the exam?'),
       h('label', {},
-        h('input', { type: 'number', class: 'count', 'data-key': 'reviewTarget', min: 0, max: 9, value: target, 'aria-label': 'Reviews per exercise',
+        h('input', { type: 'number', class: 'count', 'data-key': 'reviewTarget', min: 0, max: 9, step: 0.1, value: target, 'aria-label': 'Reviews per exercise',
+          title: 'Need not be a whole number: 1.5 reviews half of the exercises once and half of them twice',
           onchange: e => {
-            cs.reviewTarget = Math.max(0, Math.min(9, Math.round(+e.target.value) || 0));
+            cs.reviewTarget = Math.max(0, Math.min(9, Math.round(+e.target.value * 10) / 10 || 0));
             changed();
             refocus('reviewTarget');
           } }),
         target === 1 ? 'time' : 'times'),
       target === 0 && h('p', { class: 'muted' }, 'With 0, no reviews are planned. You can still record them.'),
+      target > whole && h('p', { class: 'muted' }, cs.reviewSmart
+        ? `${target} is an average: some exercises are reviewed more often than others.`
+        : [`${target} is an average: about ${Math.round((target - whole) * 100)}% of the exercises are reviewed ${times(whole + 1)}, `,
+          `the others ${whole ? times(whole) : 'not at all'}.`]),
       target > 0 && check('reviewSmart', 'Balance by how it went'),
       target > 0 && h('p', { class: 'muted' }, cs.reviewSmart
         ? 'Exercises that went easily get one review less, hard and unsolved ones one more. Each day mixes exercises that have waited long with a few recent ones, the hardest first.'
