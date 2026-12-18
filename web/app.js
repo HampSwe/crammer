@@ -1,11 +1,12 @@
 import { h } from './dom.js';
-import { store, load, save, watchStatus } from './store.js';
+import { store, load, save, watchStatus, moveCourse } from './store.js';
 import * as D from './dates.js';
 import { renderDashboard } from './dashboard.js';
 import { renderCourse, leaveEditor } from './course.js';
 import { renderNewCourse } from './editor.js';
 import { renderIntro } from './intro.js';
 import { renderArchive } from './archive.js';
+import { renderTransfer } from './transfer.js';
 
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
@@ -41,15 +42,67 @@ function currentCourse() {
 const addingCourse = () => location.hash === '#/new';
 const about = () => location.hash === '#/about';
 const archive = () => location.hash === '#/archive';
+const transfer = () => location.hash === '#/transfer';
+
+// The course tabs can be put in another order: by dragging one onto another,
+// or with Alt and the left or right arrow key on the tab that has the focus.
+let dragged = null; // the id of the course whose tab is being dragged
+
+function reorder(id, beforeId) {
+  moveCourse(id, beforeId);
+  dispatchEvent(new Event('crammer:courses'));
+}
+
+function courseTab(c, course) {
+  const ids = () => store.courses.map(x => x.id);
+  const clear = () => tabs.querySelectorAll('.drop-before, .drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+  // Dropping on the left half of a tab puts the course before it, on the right half after it.
+  const after = (e, el) => { const r = el.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
+  const tab = h('a', {
+    href: `#/course/${encodeURIComponent(c.id)}`,
+    class: c === course ? 'active' : '',
+    draggable: true,
+    title: 'Drag to change the order',
+    ondragstart: e => {
+      dragged = c.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', c.name);
+    },
+    ondragend: () => { dragged = null; clear(); },
+    ondragover: e => {
+      if (!dragged || dragged === c.id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      clear();
+      tab.classList.add(after(e, tab) ? 'drop-after' : 'drop-before');
+    },
+    ondragleave: () => tab.classList.remove('drop-before', 'drop-after'),
+    ondrop: e => {
+      if (!dragged || dragged === c.id) return;
+      e.preventDefault();
+      const id = dragged, rest = ids().filter(x => x !== id);
+      dragged = null;
+      reorder(id, after(e, tab) ? rest[rest.indexOf(c.id) + 1] ?? null : c.id);
+    },
+    onkeydown: e => {
+      if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault();
+      const order = ids(), at = order.indexOf(c.id), to = at + (e.key === 'ArrowLeft' ? -1 : 1);
+      if (to < 0 || to >= order.length) return;
+      order.splice(at, 1);
+      order.splice(to, 0, c.id);
+      reorder(c.id, order[to + 1] ?? null);
+      tabs.querySelector(`a[href="#/course/${encodeURIComponent(c.id)}"]`)?.focus();
+    },
+  }, h('i', { class: 'dot', style: `background:${c.color}` }), c.name);
+  return tab;
+}
 
 function drawTabs() {
   const course = currentCourse();
   tabs.replaceChildren(
-    h('a', { href: '#/', class: course || addingCourse() || about() || archive() ? '' : 'active' }, 'Dashboard'),
-    ...store.courses.map(c => h('a', {
-      href: `#/course/${encodeURIComponent(c.id)}`,
-      class: c === course ? 'active' : '',
-    }, h('i', { class: 'dot', style: `background:${c.color}` }), c.name)),
+    h('a', { href: '#/', class: course || addingCourse() || about() || archive() || transfer() ? '' : 'active' }, 'Dashboard'),
+    ...store.courses.map(c => courseTab(c, course)),
     h('a', { href: '#/new', class: addingCourse() ? 'add active' : 'add', title: 'Add a course' }, '+'),
   );
   document.title = course ? `${course.name} · Crammer` : 'Crammer';
@@ -73,6 +126,7 @@ function route() {
   } else if (course) renderCourse(view, course);
   else if (addingCourse()) renderNewCourse(view);
   else if (archive()) renderArchive(view);
+  else if (transfer()) renderTransfer(view);
   else renderDashboard(view);
 }
 

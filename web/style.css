@@ -47,7 +47,7 @@ button {
 button:hover:not(:disabled) { background: var(--soft); }
 button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
 button.link:hover:not(:disabled) { background: none; color: var(--fg); }
-input[type="text"], input[type="number"], input[type="date"], select {
+input[type="text"], input[type="number"], input[type="date"], input[type="time"], select {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -74,12 +74,17 @@ input[type="checkbox"] { accent-color: var(--fg); margin: 0; }
 #logo svg { margin-right: 7px; vertical-align: -4px; }
 .corner { color: var(--muted); font-size: 12px; }
 .corner + .corner { margin-left: -8px; }
-#theme { display: inline-flex; margin-right: -4px; padding: 3px; border: 0; }
+/* The bar lines its items up on the text; the icon has none, so it is moved down to the middle of the words next to it. */
+#theme { position: relative; top: 4px; display: inline-flex; margin-right: -4px; padding: 3px; border: 0; }
 #theme:hover { color: var(--fg); background: none; }
 #theme .sun, :root[data-theme="dark"] #theme .moon { display: none; }
 :root[data-theme="dark"] #theme .sun { display: block; }
 #tabs { flex: 1; display: flex; flex-wrap: wrap; gap: 0 26px; }
-#tabs a { padding-bottom: 10px; margin-bottom: -1px; color: var(--muted); text-decoration: none; border-bottom: 1px solid transparent; }
+#tabs a { position: relative; padding-bottom: 10px; margin-bottom: -1px; color: var(--muted); text-decoration: none; border-bottom: 1px solid transparent; }
+/* Where a dragged course tab would land: a line in the gap before or after this one. */
+#tabs a.drop-before::before, #tabs a.drop-after::after { content: ""; position: absolute; top: 1px; bottom: 11px; width: 2px; background: var(--fg); }
+#tabs a.drop-before::before { left: -14px; }
+#tabs a.drop-after::after { right: -14px; }
 #tabs a:hover { color: var(--fg); }
 #tabs a.active { color: var(--fg); border-bottom-color: var(--fg); }
 #tabs a.add { margin-left: -14px; padding: 0 6px 10px; font-size: 16px; line-height: 1.2; }
@@ -89,19 +94,42 @@ input[type="checkbox"] { accent-color: var(--fg); margin: 0; }
 main { max-width: 1240px; margin: 0 auto; padding: 28px 28px 96px; }
 section { margin-bottom: 40px; }
 
-/* ---- dashboard: the courses, what to do today, the calendar ---- */
+/* ---- dashboard: the courses, what to do today, the calendar, statistics ---- */
 .dash > section { margin-bottom: 56px; }
-.dash > section > h2 { font-size: 17px; margin-bottom: 14px; }
+.dash > section > h2 { font-size: 19px; margin-bottom: 14px; }
 .dash h2 .when { margin-left: 12px; font-size: 14px; font-weight: 400; }
 table.today { border-collapse: collapse; width: 100%; }
 table.courses td:first-child, table.todos td:first-child { width: 30%; }
-table.todos { border-bottom: 1px solid var(--line); }
+/* Today: a column each for pages, exercises and reviews, all three equally wide. */
+table.todos { table-layout: fixed; border-bottom: 1px solid var(--line); }
+table.todos th:first-child { width: 30%; }
+table.todos td .muted { font-size: 12px; }
+table.also { margin-top: 18px; }
+table.also td:first-child { color: var(--muted); }
 table.today th { text-align: left; font-weight: 400; color: var(--muted); padding: 0 24px 6px 0; }
 table.today td { padding: 7px 24px 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
 table.today .dot { margin-right: 9px; }
 table.today td:first-child a { text-decoration: none; font-weight: 600; }
 table.today td:first-child a:hover { text-decoration: underline; }
-.todo > span + span { margin-left: 10px; }
+table.todos tr.total td { color: var(--muted); font-size: 12px; opacity: 0.75; }
+.event .time { color: var(--muted); }
+.event.deadline { font-weight: 600; }
+
+/* ---- dashboard: what was done per day ---- */
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 56px; }
+.chart { margin: 0; }
+.chart figcaption { margin-bottom: 6px; }
+.chart figcaption span { margin-left: 10px; font-size: 12px; }
+.chart .plot { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-size: 11px; fill: var(--muted); }
+.chart .grid { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+.chart .band { fill: var(--soft); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 12px; font-size: 12px; }
+.tip { position: absolute; top: 0; z-index: 1; min-width: 96px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--muted); border-radius: 3px; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.tip div { display: flex; align-items: baseline; gap: 4px; }
+.tip div span:last-child { margin-left: auto; padding-left: 14px; }
+.tip .sum { margin-top: 2px; padding-top: 2px; border-top: 1px solid var(--line); }
 
 /* ---- progress: a name, a bar in the course colour, the figure ---- */
 .meters { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; gap: 5px 12px; align-items: center; }
@@ -137,20 +165,26 @@ dialog ol { margin: 0 0 10px; padding-left: 20px; }
   align-items: stretch;
   min-height: 92px;
   padding: 4px 6px 6px;
-  margin: 0 -1px -1px 0;
-  border: 1px solid var(--line);
+  /* Every line of the grid is drawn once: a day has its right and bottom line,
+     and the first row and column add the top and left one. Borders that overlap
+     come out with uneven thickness when the display is scaled. */
+  border: 0 solid var(--line);
+  border-width: 0 1px 1px 0;
   border-radius: 0;
   text-align: left;
   font-size: 12px;
   line-height: 1.45;
 }
-.big .day:hover { position: relative; border-color: var(--muted); }
+.big .day:nth-child(8n+2) { border-left-width: 1px; }
+.big .day:nth-child(-n+16) { border-top-width: 1px; }
+.big .day:hover { box-shadow: inset 0 0 0 1px var(--muted); }
 .big .day .num { display: block; font-size: 13px; color: var(--muted); }
 .big .day .month-start { color: var(--fg); font-weight: 600; }
 .big .day.is-today .num { color: var(--fg); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .big .day.is-blocked { background: var(--soft); }
 .big .day .line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.big .day .exam { font-weight: 700; }
+/* An exam is a solid bar in the colour of its course. */
+.big .day .exam { margin: 2px 0; padding: 1px 6px; border-radius: 3px; font-weight: 600; }
 .big .day .blocked { color: var(--muted); font-style: italic; }
 .big .day .past { color: var(--muted); }
 
@@ -171,6 +205,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.25); }
 .fields { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
 .fields input[type="text"] { flex: 1; min-width: 120px; }
 .dialog-foot { margin: 16px 0 0; text-align: right; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.item { display: flex; align-items: baseline; gap: 10px; }
+.item b { min-width: 62px; }
+.item span { flex: 1; }
+input.percent { width: 52px; text-align: right; }
 
 /* ---- course ---- */
 .course { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 56px; align-items: start; }
@@ -196,6 +235,7 @@ input.pages { width: 46px; text-align: right; }
 .r-medium, .rate.medium { --status: #fbb315; --on-status: #0b0b0b; }
 .r-hard, .rate.hard { --status: #dc3c3d; --on-status: #fff; }
 .r-unsolved, .rate.unsolved { --status: var(--fg); --on-status: var(--bg); }
+.r-neutral, .rate.neutral { --status: var(--muted); --on-status: var(--bg); }
 .ex.done .name b { background: var(--status); color: var(--on-status); }
 .rate::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--status); }
 button.rename { padding: 2px 0; border: 0; border-radius: 0; text-align: left; cursor: text; }
@@ -209,8 +249,14 @@ button.rename:hover:not(:disabled) { background: none; box-shadow: 0 1px 0 var(-
 .ex input[type="date"], .ex select, .ex input.minutes { border-bottom-color: transparent; }
 .ex input[type="date"]:hover, .ex select:hover, .ex input.minutes, .ex input:focus, .ex select:focus { border-bottom-color: var(--line); }
 .ex input.minutes { width: 50px; text-align: right; }
+/* Leaving the date out: offered while the pointer or the focus is on the row. */
+.ex .nodate { font-size: 12px; visibility: hidden; }
+.ex:hover .nodate, .ex:focus-within .nodate { visibility: visible; }
 .ex .estimate { margin-left: 14px; font-size: 12px; white-space: nowrap; }
-.ex .estimate:empty { display: none; }
+.ex .estimate:empty, .ex .due:empty { display: none; }
+.ex .due { margin-left: 14px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+.legend { margin-bottom: 18px; font-size: 12px; }
+.legend b { color: var(--fg); }
 .rate { padding: 0 8px; }
 
 /* The sidebar scrolls by itself and so clips what it holds: the padding keeps borders and focus rings, which sit on its very edge, inside. */
@@ -229,11 +275,14 @@ aside p { font-size: 12px; }
 .mini .day:disabled { color: var(--muted); opacity: 0.55; cursor: default; }
 .mini .day.is-study { color: #fff; border-color: transparent; }
 .mini .day.is-study:hover { filter: brightness(1.15); }
-.mini .day.is-blocked { text-decoration: line-through; background: var(--soft); }
+.mini .day.is-blocked { text-decoration: line-through; background: var(--soft); color: var(--muted); }
+.mini .day .split { display: block; width: 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .mini .day.is-exam { opacity: 1; color: var(--problem); border-color: var(--problem); font-weight: 700; }
 .mini .day.is-today { text-decoration: underline; text-underline-offset: 3px; font-weight: 700; }
 .settings { margin-top: 28px; }
-.settings label { display: inline-flex; align-items: center; gap: 8px; }
+.settings h3 { margin-bottom: 6px; }
+.settings input.count { width: 44px; text-align: right; }
+.settings label { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .settings p { margin-top: 4px; }
 
 /* ---- adding, filling and editing courses ---- */
@@ -256,6 +305,14 @@ button.danger { color: var(--problem); }
 .course-head h2 .dot { width: 10px; height: 10px; margin-right: 9px; vertical-align: 1px; }
 .ed-foot { align-items: baseline; }
 .start, .editor { max-width: 660px; }
+
+/* ---- import and export ---- */
+.transfer { max-width: 660px; }
+.transfer h3 { margin: 30px 0 8px; font-size: 17px; }
+.transfer .fields { align-items: center; gap: 8px 18px; margin-bottom: 6px; }
+.transfer .fields label { display: inline-flex; align-items: center; gap: 7px; }
+.transfer select { max-width: 260px; }
+.material .upload { margin-top: 10px; }
 .start h3, .editor h3 { margin: 26px 0 8px; }
 .editor .fields { gap: 8px 22px; }
 .editor .fields label { display: inline-flex; align-items: center; gap: 8px; }
@@ -284,5 +341,6 @@ button.danger { color: var(--problem); }
   aside { position: static; max-height: none; overflow: visible; order: -1; }
   .mini { max-width: 264px; }
   .cal-head .hint { display: none; }
+  .charts { grid-template-columns: minmax(0, 1fr); }
   .big .day { min-height: 64px; padding: 2px 3px; }
 }

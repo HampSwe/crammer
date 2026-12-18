@@ -10,8 +10,26 @@ export const store = { courses: [], archived: [], errors: [], state: null, root:
 let all = [];
 
 function sortCourses() {
+  // The order the user gave the tabs; courses it does not name (new ones) come last, oldest first.
+  const order = store.state?.courseOrder || [];
+  const place = c => (order.includes(c.id) ? order.indexOf(c.id) : Infinity);
+  all = all.map((c, i) => [c, i]).sort(([a, i], [b, j]) => (place(a) - place(b)) || i - j).map(([c]) => c);
   store.courses = all.filter(c => !c.archived);
   store.archived = all.filter(c => c.archived);
+}
+
+/** Put a course before another one in the order of the tabs, or last with `beforeId` null. */
+export function moveCourse(id, beforeId) {
+  const ids = all.map(c => c.id).filter(x => x !== id);
+  const at = beforeId == null ? -1 : ids.indexOf(beforeId);
+  if (at < 0) {
+    // Last of the courses that are shown, which is before any archived one.
+    const lastShown = store.courses.filter(c => c.id !== id).at(-1);
+    ids.splice(lastShown ? ids.indexOf(lastShown.id) + 1 : ids.length, 0, id);
+  } else ids.splice(at, 0, id);
+  store.state.courseOrder = ids;
+  save();
+  sortCourses();
 }
 
 /** 'Linear Algebra (example)' -> 'LA' */
@@ -45,7 +63,6 @@ export async function load() {
   // A server from before this check existed does not say; it is too old as well.
   store.restart = data.restart !== false;
   all = data.courses;
-  sortCourses();
   all.forEach((c, i) => {
     if (!/^#[0-9a-f]{6}$/i.test(c.color || '')) c.color = COLORS[i % COLORS.length];
     c.short ??= shortFor(c.name);
@@ -54,8 +71,12 @@ export async function load() {
   s.rev ??= 0;
   s.exams ??= [];
   s.blocked ??= {};
+  // This kind of block was called "holiday" before.
+  for (const block of Object.values(s.blocked)) if (block.type === 'holiday') block.type = 'rest';
+  s.events ??= [];
   s.courses ??= {};
   store.state = s;
+  sortCourses();
 }
 
 /** The state of one course, created on first use. */
@@ -123,9 +144,10 @@ addEventListener('pagehide', () => {
 
 // ---- courses ----
 
-/** Resolves once every pending state save has reached the server. */
-async function settled() {
-  while (dirty || saving) await new Promise(resolve => setTimeout(resolve, 50));
+/** Resolves once every pending save, of the state and of the courses, has reached the server. */
+export async function settled() {
+  const busy = () => dirty || saving || [...courseSaves.values()].some(q => q.dirty || q.saving);
+  while (busy()) await new Promise(resolve => setTimeout(resolve, 50));
 }
 
 /** A colour no course uses yet, as the suggestion for a new one. */
@@ -144,12 +166,13 @@ export async function createCourse(name, color) {
   return id;
 }
 
-/** Move a course into or out of the archive. */
-export function setArchived(course, archived) {
-  if (archived) course.archived = true;
-  else delete course.archived;
-  saveCourse(course);
-  sortCourses();
+/** Move a course into or out of the archive; the server moves its folder. */
+export async function setArchived(course, archived) {
+  // Not while something is still on its way to the folder that is about to move.
+  await settled();
+  const res = await fetch(`${courseUrl(course.id)}/archived`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ archived }) });
+  if (!res.ok) throw new Error(await problem(res));
+  await load();
 }
 
 /** Remove a course; the server moves its folder to data/trash. */
@@ -220,4 +243,27 @@ export async function uploadMaterial(course, files, progress) {
     if (!res.ok) throw new Error(await problem(res));
     Object.assign(course.meta, await res.json()); // the number of files, and their names
   }
+}
+
+// ---- export and import ----
+
+/** Where an export file is downloaded from: of the course with this id, or of all courses without one. */
+export const exportUrl = (courseId, material, progress) =>
+  `${courseId ? `${courseUrl(courseId)}/export` : '/api/export'}?material=${material ? 1 : 0}&progress=${progress ? 1 : 0}`;
+
+/**
+ * Hand an export file to the server, which adds the course or courses in it.
+ * Resolves to what the server says it added, with the new data loaded.
+ */
+export async function importFile(file) {
+  await settled();
+  const res = await fetch('/api/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Crammer': '1' },
+    body: file,
+  });
+  if (!res.ok) throw new Error(await problem(res));
+  const result = await res.json();
+  await load();
+  return result;
 }

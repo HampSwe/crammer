@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computePlan, setPagesRead, pagesRead, timeModel, activity, nextPages } from '../web/plan.js';
+import { computePlan, setPagesRead, pagesRead, timeModel, activity, nextPages, blockedShare, reviewsNeeded } from '../web/plan.js';
 import { isoWeek, addDays, diffDays, weekday, range, duration } from '../web/dates.js';
 
 const TODAY = '2026-12-18'; // a Friday
@@ -52,9 +52,27 @@ test('work is spread evenly over the study days', () => {
 
 test('blocked days, past days and the exam day are not study days', () => {
   const days = ['2026-12-10', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-22', '2026-12-23'];
-  const plan = computePlan(course(), cstate(days), state('2026-12-22', { '2026-12-19': { type: 'holiday' } }), TODAY);
+  const plan = computePlan(course(), cstate(days), state('2026-12-22', { '2026-12-19': { type: 'rest' } }), TODAY);
   assert.deepEqual(plan.days, ['2026-12-18', '2026-12-20']);
   assert.deepEqual(counts(plan), [[50, 5], [50, 5]]);
+});
+
+test('a day that is blocked in part gets a smaller share', () => {
+  assert.equal(blockedShare(undefined), 0);
+  assert.equal(blockedShare({ type: 'rest' }), 1);
+  assert.equal(blockedShare({ type: 'other', percent: 50 }), 0.5);
+  assert.equal(blockedShare({ type: 'other', percent: 100 }), 1);
+  const days = ['2026-12-18', '2026-12-19', '2026-12-20'];
+  const half = computePlan(course(), cstate(days), state('2026-12-22', { '2026-12-19': { type: 'other', percent: 50 } }), TODAY);
+  assert.equal(half.days.length, 3);
+  assert.equal(half.daysFree, 2.5);
+  assert.deepEqual(half.days, days);
+  assert.deepEqual(counts(half), [[40, 4], [20, 2], [40, 4]]);
+  // Everything still gets planned when the last day is the short one.
+  const lastShort = computePlan(course(7, 31), cstate(days), state('2026-12-22', { '2026-12-20': { type: 'other', percent: 70 } }), TODAY);
+  assert.equal(counts(lastShort).reduce((n, [p]) => n + p, 0), 31);
+  assert.equal(counts(lastShort).reduce((n, [, e]) => n + e, 0), 7);
+  assert.ok(lastShort.byDay['2026-12-20'].pages < lastShort.byDay['2026-12-18'].pages);
 });
 
 test('work done today counts towards today instead of shrinking the target', () => {
@@ -178,4 +196,101 @@ test('with estimates, days are balanced by time rather than by count', () => {
   assert.deepEqual(counts(on).map(x => x[1]), [4, 1, 1]);
   const off = computePlan(c, cstate(days), state('2026-12-22'), TODAY);
   assert.deepEqual(counts(off).map(x => x[1]), [2, 2, 2]);
+});
+
+test('an exercise can be solved without a date, and rated neutral', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19']);
+  cs.exercises.e1 = { done: { date: null, rating: 'neutral', minutes: null }, reviews: [{ date: null, feel: 'neutral' }] };
+  cs.exercises.e2 = { done: { date: '2026-12-17', rating: 'easy', minutes: 10 } };
+  const plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.done, 2);
+  assert.deepEqual(counts(plan), [[50, 4], [50, 4]]);
+  assert.deepEqual(activity(course(), cs), { '2026-12-17': { pages: 0, exercises: 1, minutes: 10, reviews: 0 } });
+});
+
+const solved = (cs, n, rating = 'medium', date = i => `2026-12-${10 + i}`) => {
+  for (let i = 1; i <= n; i++) cs.exercises[`e${i}`] = { done: { date: date(i), rating, minutes: null } };
+};
+const labels = plan => plan.today.review.map(e => e.label);
+
+test('no reviews are planned unless the course asks for them', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19']);
+  solved(cs, 4);
+  const plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviews, 0);
+  assert.equal(plan.today.reviewsQuota, 0);
+  assert.deepEqual(plan.today.review, []);
+  assert.equal(plan.byDay['2026-12-19'].reviews, 0);
+});
+
+test('reviews are spread over the study days, and today asks only for what has been solved', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
+  cs.reviewTarget = 2;
+  solved(cs, 3);
+  let plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviews, 20);      // 10 exercises, twice each
+  assert.equal(plan.totals.reviewed, 0);
+  assert.equal(plan.today.reviewsQuota, 3);   // a third of 20 would be 7, but only 3 are solved
+  assert.deepEqual(labels(plan), ['1.1', '1.2', '1.3']);
+  assert.equal(plan.byDay['2026-12-19'].reviews + plan.byDay['2026-12-20'].reviews, 17);
+
+  // A review done today counts towards today, and that exercise is not asked for again today.
+  cs.exercises.e2.reviews = [{ date: TODAY, feel: 'easy' }];
+  plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviewed, 1);
+  assert.equal(plan.today.reviewsQuota, 3);
+  assert.equal(plan.today.reviewsDone, 1);
+  assert.deepEqual(labels(plan), ['1.1', '1.3']);
+});
+
+test('the least reviewed exercises come first, the longest untouched before the others', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21']);
+  cs.reviewTarget = 1;
+  solved(cs, 8);                                           // solved on the 11th to the 18th: 1.8 today
+  cs.exercises.e1.reviews = [{ date: '2026-12-12', feel: 'medium' }]; // has had its review
+  const plan = computePlan(course(), cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.totals.reviews, 10);
+  assert.equal(plan.totals.reviewed, 1);
+  assert.equal(plan.today.reviewsQuota, 3);                // 9 left over 4 days
+  assert.deepEqual(labels(plan), ['1.2', '1.3', '1.4']);   // not 1.1 (reviewed), not 1.8 (solved today)
+});
+
+test('an exercise is not reviewed the day after, unless the exam is close', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
+  cs.reviewTarget = 1;
+  solved(cs, 8);                                           // solved on the 11th to the 18th
+  const far = computePlan(course(), cs, state('2027-01-15'), TODAY);
+  assert.deepEqual(labels(far), ['1.1', '1.2', '1.3', '1.4']);       // 10 over 3 days; 1.7 (yesterday) would not be asked for
+  cs.reviewTarget = 3;
+  assert.equal(computePlan(course(), cs, state('2027-01-15'), TODAY).today.reviewsQuota, 6);  // 1.1 to 1.6: solved two days ago or longer
+  assert.equal(computePlan(course(), cs, state('2026-12-22'), TODAY).today.reviewsQuota, 7);  // the exam is close: yesterday's too
+});
+
+test('balanced reviewing: hard ones more often, and a mix of old and recent', () => {
+  const cs = cstate(['2026-12-18', '2026-12-19', '2026-12-20']);
+  cs.reviewTarget = 2;
+  cs.reviewSmart = true;
+  assert.equal(reviewsNeeded(cs, { done: { rating: 'easy' } }), 1);
+  assert.equal(reviewsNeeded(cs, { done: { rating: 'neutral' } }), 2);
+  assert.equal(reviewsNeeded(cs, { done: { rating: 'hard' } }), 3);
+  assert.equal(reviewsNeeded(cs, { done: { rating: 'hard' }, reviews: [{ date: '2026-12-01', feel: 'easy' }] }), 1);
+  assert.equal(reviewsNeeded(cs, undefined), 2);
+  assert.equal(reviewsNeeded({ reviewTarget: 1, reviewSmart: true }, { done: { rating: 'easy' } }), 1);
+
+  // Old easy ones, one old hard one, and two from yesterday of which one was hard.
+  const at = (id, date, rating) => { cs.exercises[id] = { done: { date, rating, minutes: null } }; };
+  at('e1', '2026-12-01', 'easy');
+  at('e2', '2026-12-01', 'easy');
+  at('e3', '2026-12-02', 'hard');
+  at('e4', '2026-12-03', 'easy');
+  at('e5', '2026-12-17', 'medium');
+  at('e6', '2026-12-17', 'hard');
+  const big = { ...course(30), id: 'c' };
+  const plan = computePlan(big, cs, state('2026-12-22'), TODAY);
+  assert.equal(plan.today.reviewsQuota, 6);
+  cs.reviewTarget = 1; // fewer are asked for: now it has to choose
+  const three = computePlan(course(6, 0), cs, state('2026-12-22'), TODAY);
+  assert.equal(three.today.reviewsQuota, 3);   // 7 needed (hard ones twice) over 3 days
+  // One recent one, the hardest of them (1.6); then the hard old one (1.3) and the oldest easy one.
+  assert.deepEqual(labels(three), ['1.1', '1.3', '1.6']);
 });

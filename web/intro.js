@@ -24,7 +24,7 @@ export function renderIntro(root, onDone, firstVisit) {
       step('Add your courses.', 'Each one gets a name and a colour.'),
       step('Fill them in.', 'For every chapter: how many pages there are to read, and which exercises there are to solve. ',
         'Hand your course material to a coding agent and let it work this out, or type it in yourself.'),
-      step('Put your exams in the calendar', 'on the dashboard, and block the days you cannot study the main material: holidays, mock exam preparation, anything else.'),
+      step('Put your exams in the calendar', 'on the dashboard, and block the days you cannot study the main material: rest days, mock exam preparation, anything else.'),
       step('Pick your study days', 'for each course, on the page of the course.'),
       step('Work through the day.', 'The dashboard shows which pages and which exercises are due today. ',
         'Note how far you have read, tick an exercise when you have done it and say how it went. ',
@@ -33,8 +33,9 @@ export function renderIntro(root, onDone, firstVisit) {
       'If you get less done than planned, or more, the rest is divided over the remaining days again the next morning. ',
       'Nothing you enter leaves this computer: it is stored in the ', h('code', {}, 'data'), ' folder next to the program.'),
     h('h2', {}, 'Contribution'),
+    h('p', {}, 'Created by Hampus Serneke for studies at EPFL.'),
     h('p', {},
-      'Created by Hampus Serneke for studies at EPFL. Please feel free to contribute to the ',
-      h('a', { href: 'https://github.com/HampSwe/crammer', target: '_blank', rel: 'noopener' }, 'GitHub repo'), '!'),
+      'Please feel free to contribute to the ',
+      h('a', { href: 'https://github.com/HampSwe/crammer', target: '_blank', rel: 'noopener' }, 'GitHub repo'), ', or give it a star!'),
     h('p', { class: 'intro-done' }, h('button', { onclick: onDone }, firstVisit ? 'Get started' : 'Back to the dashboard'))));
 }

@@ -1,7 +1,6 @@
 // Small pieces shared by the dashboard and the course page.
 
 import { h } from './dom.js';
-import * as D from './dates.js';
 import { removeCourse } from './store.js';
 
 /** Delete a course after asking. Resolves to true if it is gone. */
@@ -30,6 +29,17 @@ export function chapterHref(course, ch) {
   return `/material/${encodeURIComponent(course.id)}/${file}${fragment.length ? '#' + fragment.join('#') : ''}`;
 }
 
+/**
+ * '9.5 left' for the study days still to come: a day that is blocked in part
+ * counts for the part that is free.
+ */
+export function daysLeft(plan) {
+  const free = Math.round(plan.daysFree * 10) / 10;
+  return h('span', {
+    title: free !== plan.days.length ? `${plan.days.length} days, some of them blocked in part` : '',
+  }, `${free} left`);
+}
+
 /** One row of progress: a name, a bar in the course colour and the figure. */
 function meter(name, done, total, color) {
   const share = total ? Math.min(1, done / total) : 0;
@@ -54,7 +64,8 @@ function meter(name, done, total, color) {
 export function meters(course, totals) {
   return h('div', { class: 'meters' },
     totals.pages > 0 && meter('Pages', totals.read, totals.pages, course.color),
-    totals.exercises > 0 && meter('Exercises', totals.done, totals.exercises, course.color));
+    totals.exercises > 0 && meter('Exercises', totals.done, totals.exercises, course.color),
+    totals.reviews > 0 && meter('Reviews', totals.reviewed, totals.reviews, course.color));
 }
 
 /** '1. Vectors p. 13–22; 2. Systems p. 1–2' for the page ranges of a plan. */
@@ -64,20 +75,3 @@ export function pagesText(segments) {
     .join('; ');
 }
 
-/**
- * What is due today in a course that has today as a study day: how much, and
- * which pages and exercises are still open. Returns a list of lines.
- */
-export function todoToday(plan, today) {
-  const t = plan.today;
-  const minutes = plan.byDay[today]?.minutes;
-  const line = (done, quota, unit, rest) => quota > 0 && h('div', { class: 'todo' },
-    h('span', { class: done >= quota ? 'met' : '' }, `${done} / ${quota} ${unit}`),
-    rest && h('span', { class: 'muted', title: unit === 'pages' ? 'Pages are counted within each chapter' : '' }, rest));
-  const lines = [
-    line(t.pagesDone, t.pagesQuota, 'pages', pagesText(t.reading)),
-    line(t.exercisesDone, t.exercisesQuota, 'exercises', t.next.map(ex => ex.label).join(', ')),
-    minutes != null && h('div', { class: 'todo muted' }, `~${D.duration(minutes)} of exercises`),
-  ].filter(Boolean);
-  return lines.length ? lines : [h('div', { class: 'todo met' }, 'nothing left')];
-}

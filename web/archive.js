@@ -15,7 +15,7 @@ export function renderArchive(root) {
         h('i', { class: 'dot', style: `background:${course.color}` }), course.name)),
       h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')),
       h('td', { class: 'row-actions' },
-        h('button', { onclick: () => { setArchived(course, false); changed(); } }, 'Restore'),
+        h('button', { onclick: () => setArchived(course, false).then(changed, e => alert(e.message)) }, 'Restore'),
         h('button', { class: 'link', onclick: () => deleteCourse(course).then(gone => gone && changed()) }, 'delete')));
   };
   root.replaceChildren(h('div', {},

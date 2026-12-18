@@ -1,10 +1,10 @@
 import { h, select } from './dom.js';
 import { store, cstate, save, saveCourse, setArchived, textOn } from './store.js';
 import * as D from './dates.js';
-import { computePlan, pagesRead, setPagesRead, RATINGS } from './plan.js';
+import { computePlan, pagesRead, setPagesRead, blockedShare, RATINGS } from './plan.js';
 import { monthGrid } from './calendar.js';
 import { courseEditor, gettingStarted } from './editor.js';
-import { meters, pagesText, chapterHref } from './widgets.js';
+import { meters, pagesText, chapterHref, daysLeft } from './widgets.js';
 
 let editingId = null; // the course whose editor is open
 
@@ -48,9 +48,11 @@ export function renderCourse(root, course) {
     plan = computePlan(course, cs, state, today);
     drawAside();
     drawProgress();
+    legend.hidden = !estimatesShown();
     for (const [id, el] of rowEls) {
-      const slot = el.querySelector('.estimate');
-      if (slot) slot.replaceWith(estimate(exercises.get(id).ex));
+      const { ex } = exercises.get(id);
+      el.querySelector('.estimate')?.replaceWith(estimate(ex));
+      el.querySelector('.due')?.replaceWith(due(ex));
     }
   }
 
@@ -61,13 +63,27 @@ export function renderCourse(root, course) {
 
   // ---- exercise rows ----
 
+  // The estimates can be used for the plan without being shown: seeing them
+  // beforehand can change how one approaches an exercise.
+  const estimatesShown = () => cs.showEstimates && cs.estimatesVisible;
+  const legend = h('p', { class: 'legend muted', hidden: !estimatesShown() },
+    h('b', {}, 'D'), ' = Difficulty, ', h('b', {}, 'C'), ' = Computation: the estimated difficulty and amount of computation ',
+    'of an exercise, each from 1 to 10 relative to the other exercises of this course.');
+
   function estimate(ex) {
-    if (!cs.showEstimates || !ex.estimate) return h('span', { class: 'estimate' });
+    if (!estimatesShown() || !ex.estimate) return h('span', { class: 'estimate' });
     const minutes = cs.exercises[ex.id]?.done ? null : plan.model.predict(ex);
     return h('span', {
       class: 'estimate muted',
       title: 'Estimated difficulty and amount of computation, 1–10 relative to the other exercises in this course',
     }, `D${ex.estimate.difficulty} C${ex.estimate.computation}`, minutes != null && ` · ~${D.duration(minutes)}`);
+  }
+
+  /** Marks an exercise that is among today's reviews; clicking the mark records the review. */
+  function due(ex) {
+    if (!plan.today.review.includes(ex)) return h('span', { class: 'due' });
+    return h('button', { class: 'due', title: 'One of today\'s reviews. Click when you have reviewed it.',
+      onclick: () => pick({ id: ex.id, kind: 'review' }) }, 'review today');
   }
 
   function redrawRow(id) {
@@ -160,6 +176,17 @@ export function renderCourse(root, course) {
       redrawRow(ex.id);
     };
 
+    // The date of a solved exercise or of a review. It can be left out; what has no
+    // date is not in the statistics per day.
+    const dateField = (entry, what) => (entry.date
+      ? [h('input', { type: 'date', value: entry.date, max: today, title: `Date ${what}`,
+          onchange: e => { entry.date = e.target.value || null; update(); if (!entry.date) redrawRow(ex.id); } }),
+        h('button', { class: 'link nodate', title: 'Leave the date out. It is then not counted in the statistics per day.',
+          onclick: () => { entry.date = null; update(); redrawRow(ex.id); } }, 'no date')]
+      : [h('span', { class: 'muted', title: 'Not counted in the statistics per day' }, 'no date'),
+        h('button', { class: 'link', title: 'Give it a date: today, which you can change',
+          onclick: () => { entry.date = today; update(); redrawRow(ex.id); } }, 'add date')]);
+
     const parts = [
       h('input', { type: 'checkbox', checked: !!done, title: done ? 'Solved' : 'Mark as solved', 'aria-label': `Exercise ${ex.label} solved`, onchange: toggle }),
       renaming === ex.id
@@ -167,21 +194,19 @@ export function renderCourse(root, course) {
         : h('span', { class: 'name' },
             h('button', { class: 'rename', title: 'Click to rename', onclick: () => startRename(ex) },
               h('b', {}, ex.label), ex.title && ` ${ex.title}`),
-            estimate(ex)),
+            estimate(ex), due(ex)),
     ];
     if (asking === 'done') parts.push(h('span', { class: 'ask' }, h('span', { class: 'muted' }, 'How did it go?'), choices(finish)));
     if (done) {
       parts.push(h('span', { class: 'did' },
         select(RATINGS, done.rating, v => { done.rating = v; update(); redrawRow(ex.id); }, { class: `rating ${done.rating}`, title: 'How it went' }),
-        h('input', { type: 'date', value: done.date, max: today, title: 'Date solved',
-          onchange: e => { if (e.target.value) { done.date = e.target.value; update(); } else e.target.value = done.date; } }),
+        dateField(done, 'solved'),
         h('input', { type: 'number', class: 'minutes', min: 0, placeholder: 'min', value: done.minutes ?? '', title: 'Minutes spent',
           onchange: e => { const n = parseInt(e.target.value, 10); done.minutes = n > 0 ? n : null; e.target.value = done.minutes ?? ''; update(); } })));
       parts.push(h('span', { class: 'reviews' },
         (st.reviews || []).map(r => h('span', { class: 'review' },
           h('span', { class: 'muted' }, 'reviewed'),
-          h('input', { type: 'date', value: r.date, max: today, title: 'Date reviewed',
-            onchange: e => { if (e.target.value) { r.date = e.target.value; update(); } else e.target.value = r.date; } }),
+          dateField(r, 'reviewed'),
           select(RATINGS, r.feel, v => { r.feel = v; update(); redrawRow(ex.id); }, { class: `rating ${r.feel}`, title: 'How the review felt' }),
           h('button', { class: 'link', title: 'Remove this review',
             onclick: () => { st.reviews = st.reviews.filter(x => x !== r); update(); redrawRow(ex.id); } }, '×'))),
@@ -240,17 +265,20 @@ export function renderCourse(root, course) {
       : h('span', { class: 'muted' }, 'not set — click its day on the dashboard calendar'));
     if (exam) {
       add('Study days', plan.days.length
-        ? [`${plan.days.length} left`, !t.scheduled && h('div', { class: 'muted' }, `next ${D.long(plan.days[0])}`)]
+        ? [daysLeft(plan), !t.scheduled && h('div', { class: 'muted' }, `next ${D.long(plan.days[0])}`)]
         : h('span', { class: plan.problem ? 'problem' : 'muted' }, 'none left — pick them below'));
     }
-    if (perDay && (perDay.pages || perDay.exercises)) {
+    if (perDay && (perDay.pages || perDay.exercises || perDay.reviews)) {
       add(t.scheduled ? 'Today' : 'Per day',
         t.scheduled
           ? [perDay.pages > 0 && h('div', { class: t.pagesDone >= perDay.pages ? 'met' : '' }, `${t.pagesDone} / ${perDay.pages} pages`),
              t.reading.length > 0 && h('div', { class: 'muted', title: 'Pages are counted within each chapter' }, pagesText(t.reading)),
              perDay.exercises > 0 && h('div', { class: t.exercisesDone >= perDay.exercises ? 'met' : '' }, `${t.exercisesDone} / ${perDay.exercises} exercises`),
-             t.next.length > 0 && h('div', { class: 'muted' }, t.next.map(ex => ex.label).join(', '))]
-          : [perDay.pages > 0 && h('div', {}, `${perDay.pages} pages`), perDay.exercises > 0 && h('div', {}, `${perDay.exercises} exercises`)],
+             t.next.length > 0 && h('div', { class: 'muted' }, t.next.map(ex => ex.label).join(', ')),
+             perDay.reviews > 0 && h('div', { class: t.reviewsDone >= perDay.reviews ? 'met' : '' }, `${t.reviewsDone} / ${perDay.reviews} reviews`),
+             t.review.length > 0 && h('div', { class: 'muted' }, t.review.map(ex => ex.label).join(', '))]
+          : [perDay.pages > 0 && h('div', {}, `${perDay.pages} pages`), perDay.exercises > 0 && h('div', {}, `${perDay.exercises} exercises`),
+             perDay.reviews > 0 && h('div', {}, `${perDay.reviews} reviews`)],
         perDay.minutes != null && h('div', { class: 'muted' }, `~${D.duration(perDay.minutes)} of exercises`));
     }
     if (totals.unsolved > 0) add('Not solved', `${totals.unsolved} ${totals.unsolved === 1 ? 'exercise' : 'exercises'}`);
@@ -265,24 +293,40 @@ export function renderCourse(root, course) {
   function studyDays() {
     const picked = new Set(cs.studyDays);
     const examDates = new Set(state.exams.filter(e => e.courseId === course.id).map(e => e.date));
+    const what = block => (block.note ? `: ${block.note}` : block.type === 'other' ? '' : `: ${block.type}`);
     const cell = date => {
       const cls = ['day'];
-      const blocked = state.blocked[date];
+      const block = state.blocked[date];
+      const share = blockedShare(block);
+      const blocked = share === 1; // a day blocked in part can still be a study day
       if (picked.has(date)) cls.push('is-study');
       if (blocked) cls.push('is-blocked');
+      else if (share > 0) cls.push('is-partly');
       if (examDates.has(date)) cls.push('is-exam');
       if (date === today) cls.push('is-today');
-      const title = examDates.has(date) ? 'Exam' : blocked ? `Blocked: ${blocked.note || blocked.type}` : '';
+      const title = examDates.has(date) ? 'Exam'
+        : blocked ? `Blocked${what(block)}`
+        : share > 0 ? `${block.percent}% blocked${what(block)}` : '';
+      // A day blocked in part is shaded for that part, at its end, as in the calendar on the
+      // dashboard; the part before it has the colour of the course when it is a study day.
+      const on = textOn(course.color), cut = `${(1 - share) * 100}%`;
+      const split = share > 0 && !blocked;
+      const fill = picked.has(date) ? course.color : 'transparent';
       return h('button', {
         class: cls.join(' '),
-        style: picked.has(date) && !blocked ? `background:${course.color};color:${textOn(course.color)}` : '',
-        disabled: date < today || !!blocked || examDates.has(date),
+        style: blocked ? ''
+          : split ? `background:linear-gradient(to right, ${fill} ${cut}, var(--soft) ${cut}) border-box;color:${picked.has(date) ? on : 'inherit'}`
+          : picked.has(date) ? `background:${course.color};color:${on}` : '',
+        disabled: date < today || blocked || examDates.has(date),
         title,
         onclick: () => {
           cs.studyDays = picked.has(date) ? cs.studyDays.filter(d => d !== date) : [...cs.studyDays, date].sort();
           changed();
         },
-      }, +date.slice(8));
+      }, split && picked.has(date)
+        // The number changes colour where the shading ends, so that it reads on both parts.
+        ? h('span', { class: 'split', style: `background-image:linear-gradient(to right, ${on} ${cut}, var(--fg) ${cut})` }, +date.slice(8))
+        : +date.slice(8));
     };
     // From this month through the month of the exam.
     const last = plan.exam ? plan.exam.date : D.addDays(today, 31);
@@ -295,7 +339,7 @@ export function renderCourse(root, course) {
     const fill = keep => () => {
       const span = D.range(today, D.addDays(plan.exam.date, -1));
       const inSpan = new Set(span);
-      cs.studyDays = [...cs.studyDays.filter(d => !inSpan.has(d)), ...span.filter(d => !state.blocked[d] && keep(d))].sort();
+      cs.studyDays = [...cs.studyDays.filter(d => !inSpan.has(d)), ...span.filter(d => blockedShare(state.blocked[d]) < 1 && keep(d))].sort();
       changed();
     };
     return h('div', { class: 'study-days' },
@@ -310,31 +354,52 @@ export function renderCourse(root, course) {
 
   function settings() {
     if (!exercises.size) return null;
-    const any = [...exercises.values()].some(({ ex }) => ex.estimate);
-    if (!any) {
-      // Nothing to switch on yet: say how to get estimates instead of showing a box that cannot be ticked.
-      return h('div', { class: 'settings' },
-        h('h3', {}, 'Effort estimates'),
-        h('p', { class: 'muted' },
-          'This course has none yet. A coding agent working in the project folder can estimate how much work each exercise is; ',
-          'the days can then be balanced by expected time instead of by number of exercises. ',
-          h('code', {}, 'AGENTS.md'), ' tells it how.'));
-    }
-    return h('div', { class: 'settings' },
+    // The sidebar is redrawn after every change: put the focus back where it was.
+    const refocus = key => aside.querySelector(`[data-key="${key}"]`)?.focus();
+    const check = (key, label) => h('label', {},
+      h('input', { type: 'checkbox', 'data-key': key, checked: !!cs[key],
+        onchange: e => { cs[key] = e.target.checked; changed(); refocus(key); } }),
+      label);
+
+    const target = Math.max(0, Math.round(cs.reviewTarget) || 0);
+    const reviewing = h('div', { class: 'settings' },
+      h('h3', {}, 'Reviewing'),
+      h('p', {}, 'How many times should each exercise be reviewed before the exam?'),
       h('label', {},
-        h('input', { type: 'checkbox', checked: cs.showEstimates,
+        h('input', { type: 'number', class: 'count', 'data-key': 'reviewTarget', min: 0, max: 9, value: target, 'aria-label': 'Reviews per exercise',
           onchange: e => {
-            cs.showEstimates = e.target.checked;
+            cs.reviewTarget = Math.max(0, Math.min(9, Math.round(+e.target.value) || 0));
             changed();
-            aside.querySelector('.settings input')?.focus(); // the sidebar was redrawn
+            refocus('reviewTarget');
           } }),
-        'Use effort estimates'),
-      h('p', { class: 'muted' },
-        'Shows the estimated difficulty and computation of each exercise and balances the days by expected time instead of by number of exercises.'));
+        target === 1 ? 'time' : 'times'),
+      target === 0 && h('p', { class: 'muted' }, 'With 0, no reviews are planned. You can still record them.'),
+      target > 0 && check('reviewSmart', 'Balance by how it went'),
+      target > 0 && h('p', { class: 'muted' }, cs.reviewSmart
+        ? 'Exercises that went easily get one review less, hard and unsolved ones one more. Each day mixes exercises that have waited long with a few recent ones, the hardest first.'
+        : 'Each day asks for the exercises reviewed least so far, the longest untouched first. Balancing also looks at how each one went.'),
+      target > 0 && h('p', { class: 'muted' },
+        'An exercise comes up two days after you solved or last reviewed it at the earliest; in the last week before the exam, the day after.'));
+
+    const any = [...exercises.values()].some(({ ex }) => ex.estimate);
+    const estimates = h('div', { class: 'settings' },
+      h('h3', {}, 'Effort estimates'),
+      // Nothing to switch on yet: say how to get estimates instead of showing a box that cannot be ticked.
+      !any && h('p', { class: 'muted' },
+        'This course has none yet. A coding agent working in the project folder can estimate how much work each exercise is; ',
+        'the days can then be balanced by expected time instead of by number of exercises. ',
+        h('code', {}, 'AGENTS.md'), ' tells it how.'),
+      any && check('showEstimates', 'Use effort estimates'),
+      any && h('p', { class: 'muted' },
+        'Balances the days by expected time instead of by number of exercises. The estimates themselves stay out of sight.'),
+      any && cs.showEstimates && check('estimatesVisible', 'Show them next to the exercises'),
+      any && cs.showEstimates && h('p', { class: 'muted' },
+        'Knowing beforehand how hard an exercise is supposed to be can change how you approach it.'));
+    return [reviewing, estimates];
   }
 
   function drawAside() {
-    aside.replaceChildren(...[planBox(), studyDays(), settings()].filter(Boolean));
+    aside.replaceChildren(...[planBox(), studyDays(), settings()].flat().filter(Boolean));
   }
 
   drawAside();
@@ -345,7 +410,7 @@ export function renderCourse(root, course) {
       changed: () => { refresh(); dispatchEvent(new Event('crammer:tabs')); },
       done: edit(false),
     });
-  } else if (chapters.length) content = chapters;
+  } else if (chapters.length) content = [legend, ...chapters];
   else content = gettingStarted(course, edit(true));
   root.replaceChildren(h('div', { class: 'course' },
     h('div', { class: 'chapters' },
@@ -360,13 +425,12 @@ export function renderCourse(root, course) {
             onclick: () => {
               if (!confirm(`Archive “${course.name}”?\n\nIt is taken off the dashboard and out of the plan. ` +
                   'Everything you recorded is kept, and you can always restore it from the archive (top right).')) return;
-              setArchived(course, true);
-              location.hash = '#/archive';
+              setArchived(course, true).then(() => { location.hash = '#/archive'; }, e => alert(e.message));
             },
           }, 'Archive'))),
       course.archived && h('p', { class: 'archived-note' },
         'This course is archived: it is not on the dashboard and nothing is planned for it. ',
-        h('button', { onclick: () => { setArchived(course, false); dispatchEvent(new Event('crammer:courses')); } }, 'Restore')),
+        h('button', { onclick: () => setArchived(course, false).then(() => dispatchEvent(new Event('crammer:courses')), e => alert(e.message)) }, 'Restore')),
       progress,
       content),
     aside));

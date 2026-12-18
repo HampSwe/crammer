@@ -6,8 +6,10 @@
     python server.py --data some/other/folder
 
 Every course has a folder data/courses/<id>/ with its content in course.json
-and the uploaded course material in material/. Exams, blocked days, study days
-and progress are in data/state.json. Only the standard library is used.
+and the uploaded course material in material/. An archived course has its
+folder in data/archive/ instead. Exams, blocked days, study days and progress
+are in data/state.json. A course, or all of them, can be exported to a zip
+file and imported from one. Only the standard library is used.
 """
 
 import argparse
@@ -17,11 +19,13 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import unicodedata
 import webbrowser
 import zipfile
-from datetime import date, datetime
+import zlib
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -31,6 +35,7 @@ WEB = ROOT / "web"
 EXAMPLES = ROOT / "examples"
 DATA = ROOT / "data"
 COURSES = DATA / "courses"
+ARCHIVE = DATA / "archive"  # the folders of archived courses
 STATE = DATA / "state.json"
 BACKUPS = DATA / "backups"
 TRASH = DATA / "trash"
@@ -61,6 +66,24 @@ MATERIAL_MIME = {
     ".md": "text/plain; charset=utf-8",
 }
 LISTED_FILES = 1000  # at most this many material files are named to the page
+
+# The number of the data format: what course.json and state.json look like and
+# how an export file is laid out. Every export carries it. Most changes need no
+# new number: a new optional field is simply not there in older data. Raise it
+# only when an older Crammer would read the new data wrongly, and then add the
+# step from the old number to UPGRADES, so that older exports still come in.
+FORMAT = 1
+# UPGRADES[n](folder, kind) rewrites an unpacked export of format n, in `folder`,
+# as format n + 1; `kind` is "course" or "project". An import that would need a
+# step that is not here is refused as a version mismatch.
+UPGRADES = {}
+MAX_FILES = 50000  # in one export file
+MAX_JSON = 64 << 20  # bytes of one JSON file in an export
+# Material that is compressed already is stored in an export as it is.
+PACKED = {".pdf", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".mp3", ".docx", ".pptx", ".xlsx"}
+BAD_ZIP = (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error)
+ASK_AGENT = ("open the Crammer folder with your coding agent, give it this file and ask it to import it. "
+             "AGENTS.md tells it how.")
 
 LOCK = threading.Lock()
 
@@ -93,9 +116,21 @@ def init_data():
         except (ValueError, KeyError, TypeError, OSError):
             continue
         shutil.move(f, folder / "course.json")
-    for folder in COURSES.iterdir():
-        if folder.is_dir():
-            (folder / "material").mkdir(exist_ok=True)
+    ARCHIVE.mkdir(exist_ok=True)
+    for left in DATA.glob(".importing-*"):  # from an import that was cut off
+        shutil.rmtree(left, ignore_errors=True)
+    for folder in list(COURSES.iterdir()):
+        if not folder.is_dir():
+            continue
+        (folder / "material").mkdir(exist_ok=True)
+        # Archived courses used to stay in data/courses, marked in course.json: move them.
+        try:
+            marked = json.loads((folder / "course.json").read_text(encoding="utf-8-sig")).get("archived") is True
+        except (ValueError, AttributeError, OSError):
+            continue
+        if marked and not (ARCHIVE / folder.name).exists():
+            shutil.move(folder, ARCHIVE / folder.name)
+            unmark(ARCHIVE / folder.name)
     if STATE.exists():
         BACKUPS.mkdir(exist_ok=True)
         target = BACKUPS / f"state-{date.today().isoformat()}.json"
@@ -103,6 +138,20 @@ def init_data():
             shutil.copy(STATE, target)
         for old in sorted(BACKUPS.glob("state-*.json"))[:-KEEP_BACKUPS]:
             old.unlink()
+
+
+def unmark(folder):
+    """Take the old "archived" mark out of a course file: where the folder is says it now."""
+    target = folder / "course.json"
+    try:
+        course = json.loads(target.read_text(encoding="utf-8-sig"))
+        if isinstance(course, dict) and "archived" in course:
+            del course["archived"]
+            tmp = target.with_suffix(".tmp")
+            tmp.write_bytes(json.dumps(course, indent=2, ensure_ascii=False).encode("utf-8"))
+            os.replace(tmp, target)
+    except (ValueError, OSError):
+        pass
 
 
 def check_course(course):
@@ -167,23 +216,49 @@ def created_at(folder, course):
     return datetime.fromtimestamp(getattr(info, "st_birthtime", info.st_ctime)).isoformat(timespec="seconds")
 
 
+def find_course(cid):
+    """The folder of a course, in data/courses or in the archive; None if there is none."""
+    if not cid or cid in (".", "..") or "/" in cid or "\\" in cid:
+        return None
+    for parent in (COURSES, ARCHIVE):
+        if (parent / cid).is_dir():
+            return parent / cid
+    return None
+
+
+def set_archived(folder, archived):
+    """Move a course into or out of the archive. Returns its folder afterwards."""
+    with LOCK:
+        target = (ARCHIVE if archived else COURSES) / folder.name
+        if target != folder:
+            target.parent.mkdir(exist_ok=True)
+            shutil.move(folder, target)
+        unmark(target)
+        return target
+
+
 def load_courses():
     """All courses, oldest first, so that a new course appears last."""
     courses, errors = [], []
-    for folder in sorted(p for p in COURSES.iterdir() if p.is_dir()):
+    folders = [p for parent in (COURSES, ARCHIVE) if parent.is_dir() for p in parent.iterdir() if p.is_dir()]
+    for folder in sorted(folders, key=lambda p: p.name):
         try:
             raw = (folder / "course.json").read_bytes()
             course = json.loads(raw.decode("utf-8-sig"))
             if isinstance(course, dict):
                 course["id"] = folder.name  # the folder name is the id
+                # Whether a course is archived is where its folder is, not what its file says.
+                course.pop("archived", None)
+                if folder.parent == ARCHIVE:
+                    course["archived"] = True
             check_course(course)
             course["meta"] = course_meta(folder, raw)
             course["meta"]["created"] = created_at(folder, course)
             courses.append(course)
         except FileNotFoundError:
-            errors.append(f"{folder.name}: there is no course.json in this folder")
+            errors.append(f"{folder.parent.name}/{folder.name}: there is no course.json in this folder")
         except (ValueError, OSError) as e:
-            errors.append(f"{folder.name}/course.json: {e}")
+            errors.append(f"{folder.parent.name}/{folder.name}/course.json: {e}")
     courses.sort(key=lambda c: c["meta"]["created"])
     return courses, errors
 
@@ -194,7 +269,7 @@ def write_course(folder, course, expected_rev=None):
         target = folder / "course.json"
         if expected_rev is not None and target.exists() and digest(target.read_bytes()) != expected_rev:
             return None
-        course = {"id": folder.name, **{k: v for k, v in course.items() if k not in ("id", "meta")}}
+        course = {"id": folder.name, **{k: v for k, v in course.items() if k not in ("id", "meta", "archived")}}
         check_course(course)
         raw = json.dumps(course, indent=2, ensure_ascii=False).encode("utf-8")
         tmp = target.with_suffix(".tmp")
@@ -203,15 +278,21 @@ def write_course(folder, course, expected_rev=None):
         return digest(raw)
 
 
-def create_course(name, color):
+def new_id(name):
+    """An id for a new course, made from its name, that no course has yet."""
     slug = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", slug.lower()).strip("-")[:40].strip("-") or "course"
     if slug in WINDOWS_RESERVED:
         slug = f"course-{slug}"
     cid, n = slug, 2
-    while (COURSES / cid).exists():
+    while (COURSES / cid).exists() or (ARCHIVE / cid).exists():
         cid, n = f"{slug}-{n}", n + 1
-    folder = COURSES / cid
+    return cid
+
+
+def create_course(name, color):
+    folder = COURSES / new_id(name)
+    cid = folder.name
     (folder / "material").mkdir(parents=True)
     course = {"name": name, "created": datetime.now().isoformat(timespec="milliseconds"), "chapters": []}
     if color:
@@ -234,9 +315,11 @@ def remove_course(folder):
         }
         (target / "removed-state.json").write_text(json.dumps(kept, indent=1, ensure_ascii=False), encoding="utf-8")
         state["exams"] = [e for e in state.get("exams", []) if e.get("courseId") != cid]
-        for block in state.get("blocked", {}).values():
-            if block.get("courseId") == cid:
-                del block["courseId"]
+        for entry in [*state.get("blocked", {}).values(), *state.get("events", [])]:
+            if entry.get("courseId") == cid:
+                del entry["courseId"]
+        if cid in state.get("courseOrder", []):
+            state["courseOrder"].remove(cid)
         write_state(state)
 
 
@@ -261,6 +344,355 @@ def save_state(state):
         if state.get("rev", 0) != load_state().get("rev", 0):
             return None
         return write_state(state)
+
+
+# ---- export and import ----
+
+class Mismatch(Exception):
+    """An export in a format that this version can neither read nor convert."""
+
+
+def stamp(kind):
+    return {"crammer": kind, "format": FORMAT, "exported": datetime.now().isoformat(timespec="seconds")}
+
+
+def add_course(archive, folder, prefix, with_material):
+    """Put a course folder into an export: its course.json and, if asked for, its material."""
+    raw = (folder / "course.json").read_bytes()
+    try:
+        course = json.loads(raw.decode("utf-8-sig"))
+        if isinstance(course, dict) and not isinstance(course.get("created"), str):
+            # Its age is then that of its folder, which an export does not carry.
+            course["created"] = created_at(folder, course)
+            raw = json.dumps(course, indent=2, ensure_ascii=False).encode("utf-8")
+    except ValueError:
+        pass  # a file that cannot be read goes in as it is
+    archive.writestr(prefix + "course.json", raw)
+    if with_material:
+        for name in material_files(folder / "material"):
+            packed = Path(name).suffix.lower() in PACKED
+            archive.write(folder / "material" / name, f"{prefix}material/{name}",
+                          zipfile.ZIP_STORED if packed else zipfile.ZIP_DEFLATED)
+
+
+def export_course(out, folder, with_material, with_progress):
+    """Write one course as an export file: course.json, material/ and progress.json."""
+    cid = folder.name
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+        archive.writestr("crammer.json", json.dumps(stamp("course"), indent=1))
+        add_course(archive, folder, "", with_material)
+        if with_progress:
+            with LOCK:
+                state = load_state()
+            kept = {
+                "progress": state.get("courses", {}).get(cid),
+                "exams": [e for e in state.get("exams", []) if e.get("courseId") == cid],
+            }
+            archive.writestr("progress.json", json.dumps(kept, indent=1, ensure_ascii=False))
+
+
+def export_all(out, with_material, with_progress):
+    """
+    Write all courses as an export file: courses/<id>/ and archive/<id>/, and with
+    the progress state.json as it is, which also has the calendar.
+    """
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+        archive.writestr("crammer.json", json.dumps(stamp("project"), indent=1))
+        if with_progress:
+            with LOCK:
+                archive.writestr("state.json", STATE.read_bytes() if STATE.exists() else b'{"rev": 0}')
+        for parent in (COURSES, ARCHIVE):
+            for folder in sorted(parent.iterdir()) if parent.is_dir() else []:
+                if (folder / "course.json").is_file():
+                    add_course(archive, folder, f"{parent.name}/{folder.name}/", with_material)
+
+
+def check_format(fmt):
+    """Refuse an export whose format this version cannot read. Returns the format."""
+    if not isinstance(fmt, int) or isinstance(fmt, bool) or fmt < 1:
+        raise ValueError("This is not a Crammer export: it does not say which format it has.")
+    if fmt > FORMAT:
+        raise Mismatch(f"Version mismatch: this file was made by a newer Crammer (data format {fmt}; this "
+                       f"version reads format {FORMAT}). Update Crammer and import the file again. "
+                       f"If that is not possible, {ASK_AGENT}")
+    if any(n not in UPGRADES for n in range(fmt, FORMAT)):
+        raise Mismatch(f"Version mismatch: this file was made by an older Crammer (data format {fmt}), and this "
+                       f"version (format {FORMAT}) cannot convert it by itself. To get it in, {ASK_AGENT}")
+    return fmt
+
+
+def read_stamp(archive):
+    """Check that a zip file is an export. Returns its kind, "course" or "project", and its format."""
+    try:
+        info = archive.getinfo("crammer.json")
+        if info.file_size > 1 << 20:
+            raise KeyError
+        made = json.loads(archive.read(info).decode("utf-8-sig"))
+        if not isinstance(made, dict) or not isinstance(made.get("crammer"), str):
+            raise KeyError
+    except (KeyError, ValueError):
+        raise ValueError("This zip file is not a Crammer export.") from None
+    fmt = check_format(made.get("format"))  # first: a newer format may have other kinds
+    if made["crammer"] not in ("course", "project"):
+        raise ValueError("This zip file is not a Crammer export.")
+    return made["crammer"], fmt
+
+
+def safe_parts(name):
+    """The parts of a path inside an export, or None if it cannot be stored safely under a folder."""
+    parts = name.split("/")
+    for part in parts:
+        if (not part or part in (".", "..") or part != part.strip(" ") or part.endswith(".")
+                or any(c in '\\:' or ord(c) < 32 for c in part)
+                or part.split(".")[0].lower() in WINDOWS_RESERVED):
+            return None
+    return parts
+
+
+def unpack(archive, dest, wanted):
+    """
+    Write the files of an export below `dest`, which must be a new folder.
+    `wanted(parts)` says whether the file with these path parts is one of ours;
+    anything else in the zip is ignored. The file is untrusted: no name can lead
+    outside `dest`, and it cannot fill the disk. Returns how many files were left
+    out because of their names.
+    """
+    infos = [i for i in archive.infolist() if not i.is_dir()]
+    if len(infos) > MAX_FILES:
+        raise ValueError("The file has too many files in it.")
+    dest.mkdir(parents=True)
+    # What a file unpacks to is at most the size it states: more is not read.
+    if sum(i.file_size for i in infos) > shutil.disk_usage(dest).free - (256 << 20):
+        raise ValueError("There is not enough room on the disk to unpack the file.")
+    skipped = 0
+    for info in infos:
+        parts = safe_parts(info.filename)
+        if parts is None:
+            skipped += 1
+        elif wanted(parts):
+            target = dest.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(info) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out)
+    return skipped
+
+
+def upgrade(folder, kind, fmt):
+    for n in range(fmt, FORMAT):
+        UPGRADES[n](folder, kind)
+
+
+def read_json(path):
+    if path.stat().st_size > MAX_JSON:
+        raise ValueError(f"{path.name} in the file is too large.")
+    try:
+        return json.loads(path.read_bytes().decode("utf-8-sig"))
+    except ValueError:
+        raise ValueError(f"{path.name} in the file cannot be read.") from None
+
+
+# What comes out of an imported file is not trusted. The page expects certain
+# shapes in the state; anything that does not have them is left out, so that a
+# wrong or damaged file cannot stop the page from working. A new field that is
+# a list or an object has to be added here, or imports drop it.
+PLAIN = (str, int, float, bool, type(None))
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
+
+
+def is_date(value):
+    return isinstance(value, str) and bool(DATE.match(value))
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def record(value, dates=(), numbers=(), texts=()):
+    """The plain values of an object, with None where a named field is not of its kind."""
+    out = {k: v for k, v in value.items() if isinstance(v, PLAIN)}
+    for keys, fits in ((dates, is_date), (numbers, is_number), (texts, lambda v: isinstance(v, str))):
+        for key in keys:
+            if key in out and not fits(out[key]):
+                out[key] = None
+    return out
+
+
+def clean_progress(given):
+    """The progress of one course (state.courses.<id>) out of an import."""
+    if not isinstance(given, dict):
+        return {}
+    out = record(given, numbers=["reviewTarget"])
+    days = given.get("studyDays")
+    out["studyDays"] = sorted({d for d in days if is_date(d)}) if isinstance(days, list) else []
+    out["exercises"], out["reading"] = {}, {}
+    exercises, reading = given.get("exercises"), given.get("reading")
+    for eid, st in exercises.items() if isinstance(exercises, dict) else ():
+        if not isinstance(st, dict):
+            continue
+        entry = out["exercises"][eid] = {}
+        if isinstance(st.get("done"), dict):
+            entry["done"] = {"date": None, "rating": None, "minutes": None,
+                             **record(st["done"], dates=["date"], numbers=["minutes"], texts=["rating"])}
+        if isinstance(st.get("reviews"), list):
+            entry["reviews"] = [{"date": None, "feel": None, **record(r, dates=["date"], texts=["feel"])}
+                                for r in st["reviews"] if isinstance(r, dict)]
+    for chid, log in reading.items() if isinstance(reading, dict) else ():
+        if isinstance(log, list):
+            out["reading"][chid] = [record(e) for e in log if isinstance(e, dict)
+                                    and is_date(e.get("date")) and is_number(e.get("pages"))]
+    return out
+
+
+def clean_exam(exam, cid=None):
+    """An exam out of an import, or None. With `cid` it becomes an exam of that course."""
+    if not isinstance(exam, dict) or not is_date(exam.get("date")):
+        return None
+    out = {"name": "", **record(exam, texts=["name"])}
+    if cid:
+        out["courseId"] = cid
+    if cid or not isinstance(out.get("id"), str) or not out["id"]:
+        out["id"] = os.urandom(6).hex()
+    return out if isinstance(out.get("courseId"), str) else None
+
+
+def clean_state(given):
+    """The whole state out of an import."""
+    if not isinstance(given, dict):
+        raise ValueError("state.json in the file is not what Crammer writes.")
+    out = record(given)
+    listed = lambda key: given[key] if isinstance(given.get(key), list) else []
+    keyed = lambda key: given[key].items() if isinstance(given.get(key), dict) else ()
+    out["exams"] = [e for e in map(clean_exam, listed("exams")) if e]
+    out["blocked"] = {day: record(b, texts=["note", "courseId"]) for day, b in keyed("blocked")
+                      if is_date(day) and isinstance(b, dict) and isinstance(b.get("type"), str)}
+    out["events"] = [{"id": os.urandom(6).hex(), **record(e, texts=["time", "courseId"])} for e in listed("events")
+                     if isinstance(e, dict) and is_date(e.get("date")) and isinstance(e.get("id", ""), str)
+                     and isinstance(e.get("kind"), str) and isinstance(e.get("title"), str)]
+    out["courseOrder"] = [cid for cid in listed("courseOrder") if isinstance(cid, str)]
+    out["courses"] = {cid: clean_progress(p) for cid, p in keyed("courses") if isinstance(p, dict)}
+    return out
+
+
+def read_import(upload, staging):
+    """
+    Unpack an uploaded file into `staging`. Returns the courses in it, each as
+    {folder, course, kept, archived, was}, then the state that came with them (or
+    None) and the number of files that were left out. `kept` is the progress and
+    the exams of the course, or None; `was` the id the course had.
+    """
+    one = lambda folder, course, kept=None, archived=False, was=None: {
+        "folder": folder, "course": course, "kept": kept, "archived": archived, "was": was}
+    if not zipfile.is_zipfile(upload):  # a bare course.json
+        staging.mkdir()
+        try:
+            return [one(staging, read_json(upload))], None, 0
+        except ValueError:
+            raise ValueError("This is neither a Crammer export (.zip) nor a course file (.json).") from None
+    with zipfile.ZipFile(upload) as archive:
+        kind, fmt = read_stamp(archive)
+        if kind == "course":
+            wanted = lambda p: p in (["course.json"], ["progress.json"]) or (p[0] == "material" and len(p) > 1)
+        else:
+            wanted = lambda p: p == ["state.json"] or (p[0] in ("courses", "archive") and len(p) > 2 and (
+                p[2:] == ["course.json"] or (p[2] == "material" and len(p) > 3)))
+        skipped = unpack(archive, staging, wanted)
+    upgrade(staging, kind, fmt)
+    if kind == "course":
+        if not (staging / "course.json").is_file():
+            return [], None, skipped
+        kept = staging / "progress.json"
+        return [one(staging, read_json(staging / "course.json"), read_json(kept) if kept.is_file() else None)], None, skipped
+    state = clean_state(read_json(staging / "state.json")) if (staging / "state.json").is_file() else None
+    found = []
+    for name in ("courses", "archive"):
+        for folder in sorted((staging / name).iterdir()) if (staging / name).is_dir() else []:
+            if (folder / "course.json").is_file():
+                kept = state and {"progress": state["courses"].get(folder.name),
+                                  "exams": [e for e in state["exams"] if e["courseId"] == folder.name]}
+                found.append(one(folder, read_json(folder / "course.json"), kept, name == "archive", folder.name))
+    # In the order they had: that of the tabs, then by age.
+    order = state["courseOrder"] if state else []
+    age = lambda c: str(c["course"].get("created", "")) if isinstance(c["course"], dict) else ""
+    found.sort(key=lambda c: (order.index(c["was"]) if c["was"] in order else len(order), age(c)))
+    return found, state, skipped
+
+
+def import_file(upload, work):
+    """
+    Add the course or the courses of an uploaded file next to the ones that are
+    there; nothing is replaced. Progress and exams that come with a course are
+    added under its new id. Blocked days, meetings and deadlines that come with
+    a file of all courses are added where they are not there yet.
+    """
+    found, given, skipped = read_import(upload, work / "content")
+    if not found:
+        raise ValueError("There is no course in this file.")
+    for item in found:
+        course = item["course"]
+        if not isinstance(course, dict):
+            raise ValueError("A course in this file is not what Crammer writes.")
+        item["wish"] = item["was"] or (course["id"] if isinstance(course.get("id"), str) and course["id"] else course.get("name"))
+        item["course"] = course = {k: v for k, v in course.items() if k not in ("id", "meta", "archived")}
+        try:
+            check_course({"id": "new", **course})
+        except ValueError as e:
+            name = course["name"] if isinstance(course.get("name"), str) and course["name"] else item["wish"]
+            raise ValueError(f"The course “{name}” in this file is not complete: {e}.") from None
+        (item["folder"] / "progress.json").unlink(missing_ok=True)
+        (item["folder"] / "material").mkdir(exist_ok=True)
+    with_state = given is not None or any(isinstance(item["kept"], dict) for item in found)
+    added, ids, calendar = [], {}, 0  # ids: the id a course had in the file -> the one it has here
+    started = datetime.now()
+    with LOCK:
+        state = load_state() if with_state else None
+        try:
+            for i, item in enumerate(found):
+                cid = new_id(item["wish"])
+                # The newest courses here, in the order they had.
+                course = {"id": cid, **item["course"], "created": (started + timedelta(milliseconds=i)).isoformat(timespec="milliseconds")}
+                (item["folder"] / "course.json").write_text(json.dumps(course, indent=2, ensure_ascii=False), encoding="utf-8")
+                parent = ARCHIVE if item["archived"] else COURSES
+                parent.mkdir(exist_ok=True)
+                os.rename(item["folder"], parent / cid)
+                added.append(parent / cid)
+                ids[item["was"]] = cid
+                item["id"] = cid
+        except OSError as e:
+            for folder in added:  # only what this import has just put there
+                shutil.rmtree(folder, ignore_errors=True)
+            raise OSError(f"a course could not be put in place, and nothing was imported ({e})") from None
+        if state is not None:
+            for item in found:
+                kept = item["kept"]
+                if isinstance(kept, dict):
+                    state.setdefault("courses", {})[item["id"]] = clean_progress(kept.get("progress"))
+                    exams = kept["exams"] if isinstance(kept.get("exams"), list) else []
+                    state.setdefault("exams", []).extend(e for e in (clean_exam(e, item["id"]) for e in exams) if e)
+            if given is not None:
+                def here(entry):  # an entry of the calendar, pointing at the course as it is called here
+                    entry = dict(entry)
+                    if entry.get("courseId") in ids:
+                        entry["courseId"] = ids[entry["courseId"]]
+                    else:
+                        entry.pop("courseId", None)
+                    return entry
+                blocked, events = state.setdefault("blocked", {}), state.setdefault("events", [])
+                for day, block in given["blocked"].items():
+                    if day not in blocked:
+                        blocked[day] = here(block)
+                        calendar += 1
+                have = {e.get("id") for e in events if isinstance(e, dict)}
+                for event in given["events"]:
+                    if event["id"] not in have:
+                        events.append(here(event))
+                        calendar += 1
+            write_state(state)
+    return {
+        "courses": [{"id": item["id"], "name": item["course"]["name"], "archived": item["archived"]} for item in found],
+        "progress": any(isinstance(item["kept"], dict) for item in found),
+        "calendar": calendar,
+        "skipped": skipped,
+    }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -314,10 +746,9 @@ class Handler(BaseHTTPRequestHandler):
         return [unquote(p) for p in url.path.strip("/").split("/")], parse_qs(url.query)
 
     def course_folder(self, cid):
-        folder = COURSES / cid
-        if not cid or cid in (".", "..") or "/" in cid or "\\" in cid or not folder.is_dir():
+        folder = find_course(cid)
+        if not folder:
             self.fail(404, "no such course")
-            return None
         return folder
 
     def do_GET(self):
@@ -332,9 +763,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(500, f"data/state.json is not valid JSON: {e}")
             return self.reply_json({"courses": courses, "errors": errors, "state": state, "root": str(ROOT),
                                     "restart": source_digest() != STARTED_FROM})
-        parts, _ = self.route()
+        parts, query = self.route()
         if parts[0] == "material":
             return self.send_material(parts[1:])
+        if parts == ["api", "export"]:
+            return self.send_export(None, query)
+        if parts[:2] == ["api", "courses"] and parts[3:] == ["export"]:
+            folder = self.course_folder(parts[2])
+            return folder and self.send_export(folder, query)
         target = (WEB / (path.lstrip("/") or "index.html")).resolve()
         if not target.is_relative_to(WEB) or not target.is_file():
             return self.reply(404, b"not found")
@@ -342,10 +778,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_material(self, parts):
         """A file from a course's material folder: /material/<course id>/<path in the folder>."""
-        cid = parts[0] if len(parts) > 1 else ""
-        if cid in ("", ".", "..") or "/" in cid or "\\" in cid:
+        course = find_course(parts[0]) if len(parts) > 1 else None
+        if not course:
             return self.reply(404, b"not found")
-        folder = (COURSES / cid / "material").resolve()
+        folder = (course / "material").resolve()
         try:
             target = (folder / "/".join(parts[1:])).resolve()
             if not target.is_relative_to(folder) or not target.is_file():
@@ -369,6 +805,35 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.close_connection = True  # the browser stopped reading
 
+    def send_export(self, folder, query):
+        """An export file as a download: of one course, or of all courses when `folder` is None."""
+        # Only for the page itself: another site could otherwise start downloads here.
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return self.reply(403, b"forbidden")
+        with_material = query.get("material", ["1"])[0] != "0"
+        with_progress = query.get("progress", ["0"])[0] == "1"
+        name = f"crammer-{folder.name if folder else 'all-courses'}-{date.today().isoformat()}.zip"
+        with tempfile.TemporaryFile() as out:
+            try:
+                if folder:
+                    export_course(out, folder, with_material, with_progress)
+                else:
+                    export_all(out, with_material, with_progress)
+            except (OSError, ValueError) as e:
+                return self.fail(500, f"Could not make the export: {e}")
+            size = out.tell()
+            out.seek(0)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(name)}")
+            self.end_headers()
+            try:
+                shutil.copyfileobj(out, self.wfile)
+            except OSError:
+                self.close_connection = True  # the browser stopped reading
+
     def do_PUT(self):
         if not self.may_write():
             return
@@ -379,6 +844,18 @@ class Handler(BaseHTTPRequestHandler):
                 if rev is None:
                     return self.fail(409, "stale")
                 return self.reply_json({"rev": rev})
+            if parts[:2] == ["api", "courses"] and parts[3:] == ["archived"]:
+                folder = self.course_folder(parts[2])
+                if not folder:
+                    return
+                archived = self.read_json().get("archived")
+                if not isinstance(archived, bool):
+                    raise ValueError('expected "archived": true or false')
+                try:
+                    set_archived(folder, archived)
+                except OSError as e:
+                    return self.fail(500, f"Could not move the course folder: {e}")
+                return self.reply_json({"archived": archived})
             if parts[:2] == ["api", "courses"] and len(parts) == 3:
                 folder = self.course_folder(parts[2])
                 if not folder:
@@ -410,9 +887,41 @@ class Handler(BaseHTTPRequestHandler):
                 if folder:
                     self.receive_material(folder / "material", query.get("name", [""])[0])
                 return
+            if parts == ["api", "import"]:
+                return self.receive_import()
         except ValueError as e:
             return self.fail(400, str(e))
         self.fail(404, "not found")
+
+    def receive(self, target):
+        """Write the body of the request to a file."""
+        left = int(self.headers.get("Content-Length", 0))
+        with open(target, "wb") as out:
+            while left > 0:
+                chunk = self.rfile.read(min(left, 1 << 20))
+                if not chunk:
+                    raise OSError("the upload was cut off")
+                out.write(chunk)
+                left -= len(chunk)
+
+    def receive_import(self):
+        """Take an uploaded export file and add what is in it."""
+        DATA.mkdir(exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=".importing-", dir=DATA))  # next to the data, so that it can be moved in
+        try:
+            self.receive(work / "upload")
+            status, answer = 200, import_file(work / "upload", work)
+        except Mismatch as e:
+            status, answer = 422, {"error": str(e), "mismatch": True}
+        except BAD_ZIP:
+            status, answer = 400, {"error": "The file is damaged, or not a zip file that Crammer can read."}
+        except ValueError as e:
+            status, answer = 400, {"error": str(e)}
+        except OSError as e:
+            status, answer = 500, {"error": f"Could not import the file: {e}"}
+        finally:
+            shutil.rmtree(work, ignore_errors=True)  # before the answer: nothing of it is left by then
+        self.reply_json(answer, status)
 
     def receive_material(self, folder, name):
         """Store an uploaded file in the material folder; a zip archive is unpacked."""
@@ -422,14 +931,7 @@ class Handler(BaseHTTPRequestHandler):
         folder.mkdir(exist_ok=True)
         part = folder / (name + ".part")
         try:
-            left = int(self.headers.get("Content-Length", 0))
-            with open(part, "wb") as out:
-                while left > 0:
-                    chunk = self.rfile.read(min(left, 1 << 20))
-                    if not chunk:
-                        raise OSError("the upload was cut off")
-                    out.write(chunk)
-                    left -= len(chunk)
+            self.receive(part)
             if name.lower().endswith(".zip"):
                 # extractall drops absolute paths and ".." from member names.
                 with zipfile.ZipFile(part) as archive:
@@ -467,9 +969,10 @@ def main():
     args = parser.parse_args()
 
     if args.data:
-        global DATA, COURSES, STATE, BACKUPS, TRASH
+        global DATA, COURSES, ARCHIVE, STATE, BACKUPS, TRASH
         DATA = args.data.resolve()
-        COURSES, STATE, BACKUPS, TRASH = DATA / "courses", DATA / "state.json", DATA / "backups", DATA / "trash"
+        COURSES, ARCHIVE = DATA / "courses", DATA / "archive"
+        STATE, BACKUPS, TRASH = DATA / "state.json", DATA / "backups", DATA / "trash"
     init_data()
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

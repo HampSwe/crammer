@@ -1,99 +1,154 @@
-# crammer
-A tool which helps you structure your exam preparation
+<p align="center">
+  <img src="web/logo.svg" width="72" alt="The Crammer logo: an open book">
+</p>
 
-Per course you have a number of pages to read and exercises to solve, per
-chapter. Crammer spreads what is left over the days you have set aside before
-the exam and shows what that means for today.
+# Crammer
 
-## Running it
+Before an exam you have a number of pages to read and a number of exercises
+to solve. Crammer divides what is left over the days you have set aside, and
+tells you what to do each day.
 
+It runs on your own computer, in the browser. Nothing you enter leaves it.
+
+## Run it
+
+    git clone https://github.com/HampSwe/crammer.git
+    cd crammer
     python server.py
 
 This needs Python 3.9 or newer and nothing else. It opens
-http://localhost:8377 in your browser. Everything you enter is written
-to the `data/` folder next to `server.py` right away, so you can close the
-browser or stop the server (Ctrl+C) whenever you like.
+http://localhost:8377 in your browser. Everything you enter is saved right
+away in the `data/` folder next to `server.py`, so you can close the browser
+or stop the server (Ctrl+C) whenever you like. On the first run there is an
+example course to try things out with.
 
-## Using it
+## Open the folder with a coding agent
 
-The first time you open it, a page explains how Crammer works; *About* in the
-top right corner brings it back. The moon next to it switches between a
-light and a dark page.
+Crammer works on its own, but it is at its best when you also open this
+folder in a coding agent such as Claude Code:
 
-**Dashboard.** It has three parts. *Courses* lists your courses with their
-next exam, the study days left before it and how far you are. *Add course*
-below it, or the + in the bar at the top, asks for a name and a colour and
-creates the course. Click the coloured dot of a course to change its colour.
-On the first run there is an example course to try things out with.
+- **It fills in your courses.** Download the material of a course (on Moodle,
+  *Download course content* gives you one .zip), upload it on the page of the
+  course and ask the agent to import it. It lists the chapters, counts the
+  pages that really have to be read, lists the exercises and links each
+  chapter to its place in the material.
+- **It can estimate the exercises.** Ask for effort estimates and Crammer
+  spreads the work, not just the number of exercises, evenly over your days.
+- **It runs Crammer for you.** Ask it to start Crammer and it keeps it
+  running, and restarts it when the program changes.
 
-*To do today* shows for each course how many pages and exercises are due
-today, and which ones. Page numbers there are counted within the chapter
-(page 1 is the first page of the chapter that counts).
+[AGENTS.md](AGENTS.md) tells the agent how to do all of this. You can also
+type in the chapters and exercises yourself; see *Courses* below.
 
-The *calendar* shows six weeks, starting with the current one; the arrows
-move it a week earlier or later. Click a day to add an exam or to block the
-day (holiday, mock exam prep, anything else); a block can cover a range of
-days. No coursework is planned on blocked days. Coming days show the planned
-amount per course, past days what you actually did.
+## How it works
 
-**Archive and delete.** *Archive* on the page of a course takes it off the
-dashboard and out of the plan but keeps everything; *Archive* in the top right
-corner lists the archived courses, where you can restore them. To delete a
-course for good, use *Delete course* at the bottom of *edit course* (its
-folder is moved to `data/trash/`, so nothing is lost by accident).
+1. **Add your courses.** Each one gets a name and a colour.
+2. **Fill them in.** For every chapter: how many pages there are to read and
+   which exercises there are to solve. Let an agent work this out from your
+   course material, or type it in yourself.
+3. **Put your exams in the calendar** on the dashboard, and block the days
+   you cannot study the main material: rest days, mock exam preparation,
+   anything else.
+4. **Pick your study days** for each course, on the page of the course.
+5. **Work through the day.** The dashboard shows which pages and which
+   exercises are due today. Note how far you have read, tick an exercise when
+   you have done it and say how it went. Later, you can also review the
+   exercises.
 
-**A course.** Pick the days you will work on the course in the small calendar
-on the right (or use *every day* / *weekdays*). The remaining pages and
-exercises are divided over those days, up to the day before the exam.
+If you get less done than planned, or more, the rest is divided over the
+remaining days again the next morning.
+
+## What is in it
+
+**Dashboard.** Four parts, from top to bottom:
+
+- *Courses*: your courses with their next exam, the study days left before it
+  and how far you are. A day that is blocked in part counts for the part that
+  is free, so this can read 9.5. *Add course*, or the + in the bar at the top,
+  creates a course. Drag the course tabs in the bar to reorder them (or press
+  Alt with the left or right arrow key on a tab), and click the coloured dot
+  of a course to change its colour.
+- *To do today*: a column each for pages, exercises and reviews. Per course
+  it shows how many are due today, how many of those are done, and which ones
+  are still open. Page numbers are counted within the chapter. Meetings and
+  deadlines of today are listed below it.
+- *Calendar*: four weeks, starting with the current one; the arrows move it
+  by a week. Coming days show the planned amount per course, past days what
+  you did. Click a day to add an exam, to block the day (all of it or a
+  percentage, for a range of days if you like), or to add a meeting with a
+  time or a deadline. No coursework is planned on a fully blocked day, and a
+  day blocked in part gets a smaller share.
+- *Statistics*: the pages you read and the exercises you solved and reviewed
+  on each of the last 28 days, per course and in total.
+
+**A course.** Pick the days you will work on it in the small calendar on the
+right. The remaining pages and exercises are divided over those days, up to
+the day before the exam. What you do today counts towards today's share, so
+the target does not move while you work.
 
 - Reading: type how many pages of a chapter you have read.
-- Exercises: tick one, then say how it went (easy, medium, hard, not solved).
-  Click the name of an exercise to rename it.
-  It is dated today; change the date if you are recording it afterwards, and
-  fill in the minutes you spent if you want time estimates.
+- Exercises: tick one, then say how it went (easy, medium, hard, not solved,
+  or neutral). It is dated today; change the date if you are recording it
+  afterwards, or click *no date* to leave it out of the statistics. Fill in
+  the minutes you spent if you want time estimates. Click the name of an
+  exercise to rename it.
 - Reviews: *review* on a solved exercise records a review, with its date and
   how it felt. An exercise can be reviewed several times.
 - Material: when a chapter has a link, its name opens the material of that
-  chapter in a new tab. You set the link in *Edit course*, or the agent that
-  imports the course does.
+  chapter, a PDF at the right page for instance.
 
-What you do today counts towards today's share, so the target does not move
-while you work. Whatever is left over is spread over the remaining days
-again tomorrow.
+**Reviewing.** Say how many times each exercise should be reviewed before the
+exam, and the reviews are spread over your study days like the rest of the
+work. Normally the exercises reviewed least come first. *Balance by how it
+went* also uses your ratings: easy exercises get one review less, hard and
+unsolved ones one more, and each day mixes exercises that have waited long
+with a few recent ones. An exercise comes up two days after you solved or
+last reviewed it at the earliest (the day after, in the last week before the
+exam).
 
-**Effort estimates** are off by default, per course. A course file can carry an
-estimate for each exercise: difficulty and amount of computation, each 1–10
-relative to the other exercises of that course. Switching *Use effort
-estimates* on shows them and balances the days by expected time rather than
-by number of exercises. The expected time is learnt from the minutes you
-record. With the setting off, nothing about the estimates is shown or used.
+**Effort estimates** are off by default. A course can carry an estimate for
+each exercise: difficulty and amount of computation, each 1–10 relative to
+the other exercises of the course. *Use effort estimates* balances the days
+by expected time, without showing the estimates, because knowing them
+beforehand can change how you approach an exercise. *Show them next to the
+exercises* makes them visible as well. The expected time is learnt from the
+minutes you record.
+
+**Archive.** *Archive* on the page of a course takes it out of the plan but
+keeps everything; *Archive* in the top right corner lists the archived
+courses, where you can restore them. *Delete course* is at the bottom of
+*Edit course*; a deleted course is moved to `data/trash/`, so nothing is lost
+by accident.
+
+**Import/Export.** *Export* saves one course or all of them as a zip file.
+Tick *with the material* to put the files of the material folders in, and
+*with my progress* for what you recorded: study days, exams, solved exercises
+and reviews, and with all courses also your blocked days, meetings and
+deadlines. *Import course/courses* adds what is in such a file next to the
+courses you have. Nothing is replaced: a course you already have comes in as
+a second one, and calendar entries are only added where there is none yet. A
+plain `course.json` works too. Use it to give a course to someone else, as a
+backup or to move to another computer.
+
+An export file says which data format it has. A newer Crammer still reads the
+files of an older one. When a file cannot be read by the version you have,
+the page says there is a version mismatch: update Crammer, or give the file
+to your coding agent and ask it to import it.
+
+*About* in the top right corner explains Crammer again, and the moon next to
+it switches between a light and a dark page.
 
 ## Courses
 
-Adding a course on the dashboard creates the folder `data/courses/<id>/` with
+Adding a course creates the folder `data/courses/<id>/` with
 
 - `course.json`: the chapters with their page counts and exercises
 - `material/`: your course material, such as lecture notes and exercise sheets
 
-A new course is empty. There are two ways to fill it, and they can be combined:
-
-**Let an agent do it.** Download the material from your course page (on Moodle,
-*Download course content* in the course menu gives you one .zip) and upload it
-on the course page, or copy it into `material/` yourself. Then open this
-project folder in a coding agent such as Claude Code and ask it to import the
-course. `AGENTS.md` tells it how: which pages count, how to keep your progress
-when a course is imported again, and so on. An agent in this folder is useful
-afterwards too, for recounting pages or adding exercises.
-
-After the agent has changed a course, reload the page. If it has changed the
-program itself, Crammer has to be restarted: press Ctrl+C in the terminal
-where it runs and start `python server.py` again. The page tells you when
-that is needed. You can also ask the agent to start Crammer for you; it then
-restarts it whenever needed.
-
-**Do it by hand.** *Edit course* on the course page lets you add, rename and
-remove chapters and exercises and set the page counts. This works on an
-imported course as well.
+Besides letting an agent fill it, you can do it by hand: *Edit course* on the
+page of a course lets you add, rename and remove chapters and exercises, set
+the page counts and link a chapter to a file. This works on an imported
+course as well.
 
 `course.json` looks like this:
 
@@ -120,26 +175,42 @@ imported course as well.
 `short`, `color`, `link` on a chapter, and `title` and `estimate` on an
 exercise are optional. A `link` is a file in `material/` (with `#page=` to
 open a PDF at a page) or a web address. PDFs, images and text files open in
-the browser; other files are downloaded. The
-folder name is the id of the course. Progress is stored under the `id`s of
-chapters and exercises, so keep those stable when you change a course.
+the browser; other files are downloaded. The folder name is the id of the
+course. Progress is stored under the `id`s of chapters and exercises, so keep
+those the same when you change a course.
 
 `tools/count_pages.py` counts the pages of a PDF that have to be read, leaving
 out blank pages and pages with only a few sentences (needs `pip install pypdf`).
 
-## Data
+After an agent has changed a course, reload the page. If it has changed the
+program itself, Crammer has to be restarted: press Ctrl+C in the terminal
+where it runs and start `python server.py` again. The page tells you when
+that is needed.
 
-- `data/courses/<id>/` — one folder per course: `course.json` and `material/`
-- `data/state.json` — exams, blocked days, study days and your progress
-- `data/backups/` — a copy of the state from each of the last 14 days you
-  started the server
-- `data/trash/` — removed courses, with the exams and progress they had
+## Your data
 
-`data/` is listed in `.gitignore`.
+Everything is in `data/`, which is listed in `.gitignore`:
+
+- `data/courses/<id>/`: one folder per course, with `course.json` and `material/`
+- `data/archive/<id>/`: the folders of archived courses
+- `data/state.json`: exams, blocked days, meetings and deadlines, study days,
+  the order of the courses and your progress
+- `data/backups/`: a copy of `state.json` as it was when the server was first
+  started on a day, for the last 14 such days. To go back to one, stop the
+  server and copy that file over `data/state.json`. Courses are not part of
+  these copies.
+- `data/trash/`: removed courses, with the exams and progress they had
 
 ## Development
 
     npm test    # tests for the planning logic (Node 20+, no packages)
 
-The server is `server.py` (standard library only); the page in `web/` is plain
-JavaScript modules without a build step. The planning lives in `web/plan.js`.
+The server is `server.py`, which uses only Python's standard library. The
+page in `web/` is plain JavaScript modules without a framework or a build
+step. The planning lives in `web/plan.js`.
+
+## Contribution
+
+Created by Hampus Serneke for studies at EPFL.
+
+Please feel free to contribute, or give the repo a star!

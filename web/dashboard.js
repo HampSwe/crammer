@@ -1,17 +1,23 @@
 import { h, select } from './dom.js';
-import { store, cstate, save, saveCourse } from './store.js';
+import { store, cstate, save, saveCourse, textOn } from './store.js';
 import * as D from './dates.js';
-import { computePlan, activity } from './plan.js';
+import { computePlan, activity, blockedShare } from './plan.js';
 import { weeksGrid } from './calendar.js';
-import { meters, todoToday } from './widgets.js';
+import { meters, pagesText, daysLeft } from './widgets.js';
+import { dailyBars } from './chart.js';
 
-const BLOCK_TYPES = [['', 'not blocked'], ['holiday', 'holiday'], ['mock', 'mock exam prep'], ['other', 'other']];
+const BLOCK_TYPES = [['rest', 'rest'], ['mock', 'mock exam prep'], ['other', 'other']];
+// What can be put on a day besides exams and blocks. None of it changes the plan.
+const EVENT_KINDS = { meeting: 'Meeting', deadline: 'Deadline', other: 'Other' };
+const EVENT_HINTS = { meeting: 'e.g. Study group', deadline: 'e.g. Hand in exercise sheet 5', other: 'What is it?' };
 
-const WEEKS = 6; // rows in the calendar
+const WEEKS = 4; // rows in the calendar
+const CHART_DAYS = 28; // how far back the charts of finished work go
 let weekOffset = 0; // the top row of the calendar, in weeks from the current week
 
-const work = (pages, exercises) =>
-  [pages > 0 && `${pages}p`, exercises > 0 && `${exercises}ex`].filter(Boolean).join(' ');
+const work = (pages, exercises, reviews) =>
+  [pages > 0 && `${pages}p`, exercises > 0 && `${exercises}ex`, reviews > 0 && `${reviews}rev`].filter(Boolean).join(' ');
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export function renderDashboard(root) {
   const today = D.today();
@@ -23,11 +29,21 @@ export function renderDashboard(root) {
   });
   const redraw = () => renderDashboard(root);
 
-  const blockLabel = b => {
-    const kind = b.type === 'mock' ? `mock exam${byId.has(b.courseId) ? ' ' + byId.get(b.courseId).short : ''}` : b.type;
+  // What a block is called: its note or its kind; plainly 'blocked' when neither says more.
+  const blockName = b => {
+    const kind = b.type === 'mock' ? `mock exam${byId.has(b.courseId) ? ' ' + byId.get(b.courseId).short : ''}`
+      : b.type === 'other' ? 'blocked' : b.type;
     return b.note ? (b.type === 'other' ? b.note : `${kind}: ${b.note}`) : kind;
   };
+  const blockLabel = b => (blockedShare(b) < 1 ? `${blockName(b)} (${b.percent}%)` : blockName(b));
   const tag = c => h('b', { style: `color:${c.color}` }, c.short);
+  // Events of a day: those for the whole day first, then by time.
+  const eventsOn = date => state.events.filter(e => e.date === date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const eventText = e => (e.kind === 'deadline' ? (e.title ? `Due: ${e.title}` : 'Deadline') : e.title || EVENT_KINDS[e.kind]);
+  const eventLine = e => h('span', { class: `line event ${e.kind}` },
+    e.time && h('span', { class: 'time' }, e.time, ' '),
+    byId.has(e.courseId) && [tag(byId.get(e.courseId)), ' '],
+    eventText(e));
 
   // ---- the courses, and what each of them asks for today ----
   const courseRow = ({ course, plan }) => {
@@ -44,29 +60,42 @@ export function renderDashboard(root) {
         : h('span', { class: 'muted' }, '—')),
       // The days picked for this course that are still to come before the exam and are not blocked.
       h('td', {}, !exam ? h('span', { class: 'muted' }, '—')
-        : plan.days.length ? [`${plan.days.length} left`, plan.days[0] !== today && h('div', { class: 'muted' }, `next ${D.short(plan.days[0])}`)]
+        : plan.days.length ? [daysLeft(plan), plan.days[0] !== today && h('div', { class: 'muted' }, `next ${D.short(plan.days[0])}`)]
         : h('span', { class: plan.problem === 'no-days' ? 'problem' : 'muted' }, 'none left')),
       h('td', {}, totals.pages || totals.exercises ? meters(course, totals) : h('span', { class: 'muted' }, 'empty')));
   };
+  const blockedToday = state.blocked[today];
+  // One column of today: how much of it is done, and underneath what is still open.
+  const figure = (done, quota, ...details) => h('td', {}, quota > 0
+    ? [h('span', { class: done >= quota ? 'met' : '' }, `${done} / ${quota}`), details.filter(Boolean).map(d => h('div', { class: 'muted' }, d))]
+    : h('span', { class: 'muted' }, '—'));
   const todayRow = ({ course, plan }) => {
     const t = plan.today;
-    let now;
-    if (plan.problem === 'no-exam') now = h('span', { class: 'muted' }, 'no exam set — click its day in the calendar');
-    else if (plan.problem === 'no-days') now = h('span', { class: 'problem' }, 'no study days left before the exam');
+    const name = h('td', {},
+      h('span', { class: 'dot', style: `background:${course.color}` }),
+      h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, course.name));
+    let note = null; // said across the three columns when the course has no figures today
+    if (plan.problem === 'no-exam') note = h('span', { class: 'muted' }, 'no exam set — click its day in the calendar');
+    else if (plan.problem === 'no-days') note = h('span', { class: 'problem' }, 'no study days left before the exam');
     else if (!t.scheduled) {
-      const did = work(t.pagesDone, t.exercisesDone);
-      now = h('span', { class: 'muted' }, state.blocked[today] ? 'blocked' : 'not a study day',
+      const did = work(t.pagesDone, t.exercisesDone, t.reviewsDone);
+      note = h('span', { class: 'muted' }, blockedShare(blockedToday) === 1 ? 'blocked' : 'not a study day',
         did && ` (did ${did})`, plan.days[0] && ` · next ${D.short(plan.days[0])}`);
-    } else now = todoToday(plan, today);
-    return h('tr', {},
-      h('td', {},
-        h('span', { class: 'dot', style: `background:${course.color}` }),
-        h('a', { href: `#/course/${encodeURIComponent(course.id)}` }, course.name)),
-      h('td', { class: 'now' }, now));
+    } else if (!(t.pagesQuota || t.exercisesQuota || t.reviewsQuota)) note = h('span', { class: 'met' }, 'nothing left');
+    if (note) return h('tr', {}, name, h('td', { colspan: 3 }, note));
+    const minutes = plan.byDay[today]?.minutes;
+    return h('tr', {}, name,
+      figure(t.pagesDone, t.pagesQuota, pagesText(t.reading)), // page numbers are counted within each chapter
+      figure(t.exercisesDone, t.exercisesQuota, t.next.map(ex => ex.label).join(', '), minutes != null && `~${D.duration(minutes)}`),
+      figure(t.reviewsDone, t.reviewsQuota, t.review.map(ex => ex.label).join(', ')));
   };
+  // A meeting, a deadline or anything else that is in the calendar for today.
+  const eventRow = e => h('tr', {},
+    h('td', {}, EVENT_KINDS[e.kind] || EVENT_KINDS.other),
+    h('td', {}, e.time && h('span', { class: 'time' }, e.time, ' '), byId.has(e.courseId) && [tag(byId.get(e.courseId)), ' '],
+      e.title || h('span', { class: 'muted' }, '—')));
 
   const courseListChanged = () => dispatchEvent(new Event('crammer:courses'));
-  const blockedToday = state.blocked[today];
   const coursesSection = h('section', {},
     h('h2', {}, 'Courses'),
     courses.length
@@ -76,39 +105,80 @@ export function renderDashboard(root) {
       : h('p', { class: 'muted' }, 'No courses yet.'),
     h('p', { class: 'add-course' }, h('button', { onclick: () => { location.hash = '#/new'; } }, 'Add course')),
     store.errors.map(e => h('p', { class: 'problem' }, `Could not read ${e}`)));
-  const todaySection = courses.length > 0 && h('section', {},
+  const eventsToday = eventsOn(today);
+  // Everything due today added up, over the courses that have today as a study day.
+  const due = rows.filter(r => r.plan.today.scheduled).map(r => ({ ...r.plan.today, minutes: r.plan.byDay[today].minutes }));
+  const add = key => due.reduce((n, t) => n + (t[key] || 0), 0);
+  const part = what => (add(`${what}Quota`) > 0 ? `${add(`${what}Done`)} / ${add(`${what}Quota`)}` : '');
+  const totalRow = due.length > 0 && (part('pages') || part('exercises') || part('reviews')) && h('tr', { class: 'total' },
+    h('td', {}, 'Total'), h('td', {}, part('pages')),
+    h('td', {}, part('exercises'), add('minutes') > 0 && ` · ~${D.duration(add('minutes'))}`),
+    h('td', {}, part('reviews')));
+  const todaySection = (courses.length > 0 || eventsToday.length > 0) && h('section', {},
     h('h2', {}, 'To do today', h('span', { class: 'muted when' }, D.long(today),
-      blockedToday && ` — blocked (${blockLabel(blockedToday)})`)),
-    h('table', { class: 'today todos' }, h('tbody', {}, rows.map(todayRow))));
+      blockedToday && ` — ${blockedShare(blockedToday) < 1 ? `${blockedToday.percent}% ` : ''}blocked`,
+      blockedToday && blockName(blockedToday) !== 'blocked' && ` (${blockName(blockedToday)})`)),
+    courses.length > 0 && h('table', { class: 'today todos' },
+      h('thead', {}, h('tr', {}, ['Course', 'Pages', 'Exercises', 'Reviews'].map(t => h('th', {}, t)))),
+      h('tbody', {}, rows.map(todayRow), totalRow)),
+    eventsToday.length > 0 && h('table', { class: 'today todos also' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Also today'), h('th', {}))),
+      h('tbody', {}, eventsToday.map(eventRow))));
+
+  // ---- what was done, per day ----
+  const chartDays = D.range(D.addDays(today, 1 - CHART_DAYS), today);
+  const chart = (title, unit, key) => dailyBars({
+    title, unit, days: chartDays,
+    series: rows.map(({ course, done }) => ({ name: course.name, color: course.color, values: chartDays.map(d => Math.max(0, done[d]?.[key] || 0)) })),
+  });
+  const reviewing = rows.some(r => r.plan.totals.reviews > 0 || chartDays.some(d => r.done[d]?.reviews));
+  const doneSection = courses.length > 0 && h('section', {},
+    h('h2', {}, 'Statistics', h('span', { class: 'muted when' }, `done per day, the last ${CHART_DAYS / 7} weeks`)),
+    courses.length > 1 && h('p', { class: 'chart-legend' },
+      courses.map(c => h('span', {}, h('i', { class: 'dot', style: `background:${c.color}` }), c.name))),
+    h('div', { class: 'charts' },
+      chart('Pages read', 'pages', 'pages'),
+      chart('Exercises solved', 'exercises', 'exercises'),
+      reviewing && chart('Exercises reviewed', 'reviews', 'reviews')));
 
   // ---- calendar: whole weeks, the current one on top unless moved ----
   const top = D.addDays(today, 7 * weekOffset - D.weekday(today));
   const cell = date => {
     const blocked = state.blocked[date];
+    const share = blockedShare(blocked);
     const exams = state.exams.filter(e => e.date === date && byId.has(e.courseId));
     const lines = [];
     for (const { course, plan, done } of rows) {
       if (date < today) {
         const d = done[date];
-        const text = d && work(d.pages, d.exercises);
+        const text = d && work(d.pages, d.exercises, d.reviews);
         if (text) lines.push(h('span', { class: 'line past' }, tag(course), ' ', text));
       } else {
         const p = plan.byDay[date];
-        const text = p && work(p.pages, p.exercises.length);
+        const text = p && work(p.pages, p.exercises.length, p.reviews);
         if (text) {
           lines.push(h('span', { class: 'line' }, tag(course), ' ', text,
             p.minutes != null && h('span', { class: 'muted' }, ` ~${D.duration(p.minutes)}`)));
         }
       }
     }
-    const cls = ['day', date === today && 'is-today', date < today && 'is-past', blocked && 'is-blocked'];
-    return h('button', { class: cls.filter(Boolean).join(' '), onclick: () => openDay(date) },
+    const cls = ['day', date === today && 'is-today', date < today && 'is-past', share === 1 && 'is-blocked'];
+    return h('button', {
+      class: cls.filter(Boolean).join(' '),
+      // A day blocked in part is shaded for that part, at its end.
+      style: share > 0 && share < 1 ? `background:linear-gradient(to right, transparent ${(1 - share) * 100}%, var(--soft) ${(1 - share) * 100}%)` : '',
+      onclick: () => openDay(date),
+    },
       // The month is named where it starts, and in the first day shown.
       date.endsWith('-01') || date === top
         ? h('span', { class: 'num month-start' }, D.short(date))
         : h('span', { class: 'num' }, +date.slice(8)),
-      exams.map(e => h('span', { class: 'line exam', style: `color:${byId.get(e.courseId)?.color || 'inherit'}` },
-        `Exam ${byId.get(e.courseId)?.short || '?'}${e.name ? ' · ' + e.name : ''}`)),
+      exams.map(e => {
+        const c = byId.get(e.courseId);
+        return h('span', { class: 'line exam', style: `background:${c.color};color:${textOn(c.color)}` },
+          `Exam ${c.short}${e.name ? ' · ' + e.name : ''}`);
+      }),
+      eventsOn(date).map(eventLine),
       blocked && h('span', { class: 'line blocked' }, blockLabel(blocked)),
       lines);
   };
@@ -125,74 +195,134 @@ export function renderDashboard(root) {
       h('button', { onclick: step(-1), title: 'One week earlier' }, '↑'),
       h('button', { onclick: () => { weekOffset = 0; redraw(); }, title: 'Start at this week again' }, 'today'),
       h('button', { onclick: step(1), title: 'One week later' }, '↓'),
-      h('span', { class: 'muted hint' }, 'Click a day to add an exam or block it. Past days show what you did, coming days what is planned.')),
+      h('span', { class: 'muted hint' }, 'Click a day to add an exam, a meeting or a deadline, or to block it. Past days show what you did, coming days what is planned.')),
     h('div', { class: 'big' }, weeksGrid(top, WEEKS, cell)));
 
-  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection));
+  root.replaceChildren(h('div', { class: 'dash' }, coursesSection, todaySection, calendarSection, doneSection));
 
-  // ---- the dialog for one day ----
+  // ---- the dialog for one day: what is on it, then what to add ----
   function openDay(date) {
     const dialog = h('dialog', {});
     const close = () => dialog.close();
     const courseOptions = courses.map(c => [c.id, c.name]);
-
-    const draw = () => {
-      const exams = state.exams.filter(e => e.date === date && byId.has(e.courseId));
-      const blocked = state.blocked[date] || { type: '', courseId: '', note: '' };
-      const examCourse = select(courseOptions, courses[0]?.id, () => {});
-      const examName = h('input', { type: 'text', placeholder: 'Note' });
-      const addExam = () => {
-        state.exams.push({
-          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          courseId: examCourse.value,
-          date,
-          name: examName.value.trim(),
-        });
-        save();
-        close();
-      };
-      examName.addEventListener('keydown', e => {
+    let form = null; // the form that is open: 'exam', 'block' or a kind of event; null for the overview
+    const go = name => () => { form = name; draw(); };
+    const finish = () => { save(); close(); };
+    // Enter confirms. Without preventDefault the same key press lands on the day
+    // button that regains focus, and reopens the dialog.
+    const onEnter = (input, fn) => {
+      input.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
-        // Otherwise the same key press lands on the day button that regains focus and reopens the dialog.
         e.preventDefault();
-        addExam();
+        fn();
       });
+      return input;
+    };
 
+    function overview() {
+      const exams = state.exams.filter(e => e.date === date && byId.has(e.courseId));
+      const blocked = state.blocked[date];
+      const remove = fn => h('button', { class: 'link', onclick: () => { fn(); save(); draw(); } }, 'remove');
+      const items = [
+        exams.map(e => h('p', { class: 'item' },
+          h('b', {}, 'Exam'), h('span', {}, byId.get(e.courseId).name, e.name && ` — ${e.name}`),
+          remove(() => { state.exams = state.exams.filter(x => x !== e); }))),
+        eventsOn(date).map(e => h('p', { class: 'item' },
+          h('b', {}, EVENT_KINDS[e.kind]),
+          h('span', {}, e.time && `${e.time} `, e.title, byId.has(e.courseId) && h('span', { class: 'muted' }, ` ${byId.get(e.courseId).name}`)),
+          remove(() => { state.events = state.events.filter(x => x !== e); }))),
+        blocked && h('p', { class: 'item' },
+          h('b', {}, 'Blocked'), h('span', {}, blockLabel(blocked)),
+          h('button', { class: 'link', onclick: go('block') }, 'change'),
+          remove(() => { delete state.blocked[date]; })),
+      ].flat().filter(Boolean);
+      return [
+        items.length ? items : h('p', { class: 'muted' }, 'Nothing on this day yet.'),
+        h('h3', {}, 'What do you want to do?'),
+        h('p', { class: 'choices' },
+          h('button', { onclick: go('exam'), disabled: !courses.length, title: courses.length ? '' : 'Add a course first' }, 'Add exam'),
+          h('button', { onclick: go('block') }, blocked ? 'Change block' : 'Block day'),
+          h('button', { onclick: go('meeting') }, 'Add meeting'),
+          h('button', { onclick: go('deadline') }, 'Add deadline'),
+          h('button', { onclick: go('other') }, 'Add other')),
+        h('p', { class: 'dialog-foot' }, h('button', { class: 'link', onclick: close }, 'close')),
+      ];
+    }
+
+    const foot = (label, submit) => h('p', { class: 'dialog-foot' },
+      h('button', { class: 'link', onclick: go(null) }, 'back'),
+      h('button', { onclick: submit }, label));
+
+    function examForm() {
+      const course = select(courseOptions, courses[0]?.id, () => {});
+      const add = () => {
+        state.exams.push({ id: newId(), courseId: course.value, date, name: name.value.trim() });
+        finish();
+      };
+      const name = onEnter(h('input', { type: 'text', placeholder: 'Note' }), add);
+      return [h('h3', {}, 'Add exam'), h('p', { class: 'fields' }, course, name), foot('Add exam', add)];
+    }
+
+    function eventForm(kind) {
+      const course = select([['', 'no course'], ...courseOptions], '', () => {});
+      const time = h('input', { type: 'time' });
+      const add = () => {
+        const event = { id: newId(), date, kind, title: title.value.trim() };
+        if (time.value) event.time = time.value;
+        if (course.value) event.courseId = course.value;
+        state.events.push(event);
+        finish();
+      };
+      const title = onEnter(h('input', { type: 'text', placeholder: EVENT_HINTS[kind] }), add);
+      onEnter(time, add);
+      const name = EVENT_KINDS[kind].toLowerCase();
+      return [
+        h('h3', {}, `Add ${kind === 'other' ? 'something else' : name}`),
+        h('p', { class: 'fields' }, title),
+        h('p', { class: 'fields' },
+          h('label', {}, kind === 'deadline' ? 'due at ' : 'at ', time),
+          kind !== 'meeting' && h('span', { class: 'muted' }, '(optional)'),
+          courses.length > 0 && h('label', {}, 'for ', course)),
+        kind === 'deadline' && h('p', { class: 'muted' }, 'Deadlines are shown in the calendar; they do not change the plan.'),
+        foot(kind === 'other' ? 'Add' : `Add ${name}`, add),
+      ];
+    }
+
+    function blockForm() {
+      const blocked = state.blocked[date] || { type: 'rest' };
       const mockCourse = select([['', 'any course'], ...courseOptions], blocked.courseId || '', () => {});
       const mockField = h('label', { hidden: blocked.type !== 'mock' }, 'for ', mockCourse);
       const type = select(BLOCK_TYPES, blocked.type, v => { mockField.hidden = v !== 'mock'; });
-      const note = h('input', { type: 'text', placeholder: 'note (optional)', value: blocked.note || '' });
+      const percent = h('input', { type: 'number', class: 'percent', min: 5, max: 100, step: 5, value: Math.round(blockedShare(blocked) * 100) });
       const through = h('input', { type: 'date', min: date });
       const apply = () => {
-        const last = through.value && through.value >= date ? through.value : date;
-        for (const d of D.range(date, last)) {
-          if (!type.value) delete state.blocked[d];
-          else {
-            state.blocked[d] = { type: type.value };
-            if (type.value === 'mock' && mockCourse.value) state.blocked[d].courseId = mockCourse.value;
-            if (note.value.trim()) state.blocked[d].note = note.value.trim();
-          }
+        const p = Math.max(1, Math.min(100, Math.round(+percent.value) || 100));
+        const end = through.value && through.value >= date ? through.value : date;
+        for (const d of D.range(date, end)) {
+          state.blocked[d] = { type: type.value };
+          if (type.value === 'mock' && mockCourse.value) state.blocked[d].courseId = mockCourse.value;
+          if (note.value.trim()) state.blocked[d].note = note.value.trim();
+          if (p < 100) state.blocked[d].percent = p;
         }
-        save();
-        close();
+        finish();
       };
-
-      dialog.replaceChildren(h('div', { class: 'dialog-body' },
-        h('h2', {}, D.long(date)),
-        h('h3', {}, 'Exams'),
-        exams.map(e => h('p', {},
-          byId.get(e.courseId).name, e.name && ` — ${e.name}`, ' ',
-          h('button', { class: 'link', onclick: () => { state.exams = state.exams.filter(x => x !== e); save(); draw(); } }, 'remove'))),
-        courses.length
-          ? h('p', { class: 'fields' }, examCourse, examName, h('button', { onclick: addExam }, 'Add exam'))
-          : h('p', { class: 'muted' }, 'Add a course first.'),
-        h('h3', {}, 'Blocked'),
-        h('p', { class: 'muted' }, 'No coursework is planned on blocked days.'),
+      const note = onEnter(h('input', { type: 'text', placeholder: 'note (optional)', value: blocked.note || '' }), apply);
+      onEnter(percent, apply);
+      return [
+        h('h3', {}, state.blocked[date] ? 'Change block' : 'Block day'),
         h('p', { class: 'fields' }, type, mockField, note),
-        h('p', { class: 'fields' }, h('label', {}, 'through ', through), h('span', { class: 'muted' }, 'to cover several days'),
-          h('button', { onclick: apply }, 'Apply')),
-        h('p', { class: 'dialog-foot' }, h('button', { class: 'link', onclick: close }, 'close'))));
-    };
+        h('p', { class: 'fields' }, h('label', {}, 'Block ', percent, ' % of the day')),
+        h('p', { class: 'muted' }, 'No coursework is planned on a fully blocked day. A day blocked in part gets a smaller share of the work.'),
+        h('p', { class: 'fields' }, h('label', {}, 'through ', through), h('span', { class: 'muted' }, 'to cover several days')),
+        foot(state.blocked[date] ? 'Apply' : 'Block', apply),
+      ];
+    }
+
+    function draw() {
+      const body = form === null ? overview() : form === 'exam' ? examForm() : form === 'block' ? blockForm() : eventForm(form);
+      dialog.replaceChildren(h('div', { class: 'dialog-body' }, h('h2', {}, D.long(date)), body));
+      if (form !== null) dialog.querySelector('input[type="text"]')?.focus();
+    }
 
     draw();
     dialog.addEventListener('click', e => { if (e.target === dialog) close(); });

@@ -1,7 +1,10 @@
 // Planning logic. Pure functions over a course (content) and its state (what
 // the user has entered), so it can be tested without a browser.
 
-export const RATINGS = [['easy', 'easy'], ['medium', 'medium'], ['hard', 'hard'], ['unsolved', 'not solved']];
+import { diffDays } from './dates.js';
+
+// How an exercise went, or how a review of it felt. 'neutral' is for not saying.
+export const RATINGS = [['easy', 'easy'], ['medium', 'medium'], ['hard', 'hard'], ['unsolved', 'not solved'], ['neutral', 'neutral']];
 
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 const rawRead = (cs, ch) => sum((cs.reading[ch.id] || []).map(e => e.pages));
@@ -82,13 +85,81 @@ export function timeModel(course, cs) {
   return { samples: timed.length, weight, predict };
 }
 
+// ---- reviewing ----
+
+// How much an exercise asks to be reviewed, by how it went the last time.
+const FEEL_WEIGHT = { easy: 1, medium: 2, neutral: 2, hard: 3, unsolved: 4 };
+const RECENT_DAYS = 3;
+// An exercise is left alone for this many days after it was solved or reviewed,
+// so that a review is not a repeat of the day before. In the last days before
+// the exam there is no time for that.
+const REVIEW_GAP = 2, LAST_DAYS = 6;
+
+/** How a solved exercise went the last time it was touched: its last review, else when it was solved. */
+const lastFeel = st => st.reviews?.at(-1)?.feel ?? st.done.rating;
+/** The last day a solved exercise was solved or reviewed; '' when no date was recorded. */
+const lastTouched = st => [st.done.date, ...(st.reviews || []).map(r => r.date)].filter(Boolean).sort().at(-1) || '';
+
+/**
+ * How often an exercise is to be reviewed before the exam: the number set for
+ * the course. With the balanced setting, an exercise that went easily needs
+ * one review less (but at least one), a hard or unsolved one a review more.
+ */
+export function reviewsNeeded(cs, st) {
+  const base = Math.max(0, Math.round(cs.reviewTarget) || 0);
+  if (!base || !cs.reviewSmart || !st?.done) return base;
+  const feel = lastFeel(st);
+  return feel === 'easy' ? Math.max(1, base - 1) : feel === 'hard' || feel === 'unsolved' ? base + 1 : base;
+}
+
+/**
+ * Which `k` of the exercises that can be reviewed to take today.
+ *
+ * Plainly: the ones reviewed least, the longest untouched first. Balanced:
+ * about a third are recent ones (touched in the last few days, hardest
+ * first), the rest are the ones that have waited longest for how hard they
+ * were. `candidates` are { ex, st, n, touched, i }; the result is in course order.
+ */
+function pickReviews(candidates, k, smart, today) {
+  if (k <= 0) return [];
+  const age = c => (c.touched ? diffDays(c.touched, today) : 60); // undated ones count as old
+  let picked;
+  if (!smart) {
+    picked = [...candidates].sort((a, b) => a.n - b.n || a.touched.localeCompare(b.touched) || a.i - b.i).slice(0, k);
+  } else {
+    const weight = c => FEEL_WEIGHT[lastFeel(c.st)] ?? 2;
+    const recent = candidates.filter(c => age(c) <= RECENT_DAYS)
+      .sort((a, b) => weight(b) - weight(a) || age(a) - age(b) || a.i - b.i);
+    const chosen = new Set(recent.slice(0, Math.floor(k / 3)));
+    const waiting = candidates.filter(c => !chosen.has(c))
+      .sort((a, b) => weight(b) * (age(b) + 1) - weight(a) * (age(a) + 1) || a.n - b.n || a.i - b.i);
+    for (const c of waiting) {
+      if (chosen.size >= k) break;
+      chosen.add(c);
+    }
+    picked = [...chosen];
+  }
+  return picked.sort((a, b) => a.i - b.i).map(c => c.ex);
+}
+
+/** How much of a day a block takes, 0 to 1. A block without `percent` takes the whole day. */
+export function blockedShare(block) {
+  if (!block) return 0;
+  const p = Number(block.percent);
+  return p > 0 && p < 100 ? p / 100 : 1;
+}
+
 /**
  * Spread the remaining work of a course over its remaining study days.
  *
  * Study days are the ones picked for the course, from today up to the day
- * before its next exam, minus globally blocked days. Work already done today
- * counts towards today's share instead of shrinking it, so the target for the
- * day stays put while you work through it.
+ * before its next exam, minus globally blocked days. A day that is blocked
+ * in part gets a share of the work in proportion to what is left of it. Work
+ * already done today counts towards today's share instead of shrinking it, so
+ * the target for the day stays put while you work through it.
+ *
+ * Reviews (when the course asks for them) are spread the same way, but a day
+ * never asks for more of them than there are solved exercises to review.
  */
 export function computePlan(course, cs, state, today) {
   const exam = state.exams
@@ -104,58 +175,83 @@ export function computePlan(course, cs, state, today) {
   }
   readToday = Math.max(0, readToday);
 
-  const remaining = [], doneToday = [];
+  const reviewGap = exam && diffDays(today, exam.date) > LAST_DAYS ? REVIEW_GAP : 1;
+  const remaining = [], doneToday = [], reviewable = [];
   let total = 0, done = 0, unsolved = 0, minutesLogged = 0;
+  let reviews = 0, reviewed = 0, reviewedToday = 0;
   for (const ex of course.chapters.flatMap(ch => ch.exercises)) {
+    const st = cs.exercises[ex.id];
+    const d = st?.done;
+    const need = reviewsNeeded(cs, st);
+    const n = d ? (st.reviews || []).length : 0;
+    reviews += need;
+    reviewed += Math.min(n, need);
     total++;
-    const d = cs.exercises[ex.id]?.done;
     if (!d) { remaining.push(ex); continue; }
     done++;
     minutesLogged += d.minutes || 0;
     if (d.rating === 'unsolved') unsolved++;
     if (d.date === today) doneToday.push(ex);
+    if (need) reviewedToday += (st.reviews || []).filter(r => r.date === today).length;
+    // Not what was solved or reviewed today, or only just before.
+    const touched = lastTouched(st);
+    if (n < need && (!touched || diffDays(touched, today) >= reviewGap)) reviewable.push({ ex, st, n, touched, i: total });
   }
   const predicted = remaining.map(model.predict);
   const minutesLeft = remaining.length && predicted.every(m => m != null) ? sum(predicted) : null;
 
   const days = exam
-    ? [...new Set(cs.studyDays)].filter(d => d >= today && d < exam.date && !state.blocked[d]).sort()
+    ? [...new Set(cs.studyDays)].filter(d => d >= today && d < exam.date && blockedShare(state.blocked[d]) < 1).sort()
     : [];
   const scheduled = days[0] === today;
+  const room = days.map(d => 1 - blockedShare(state.blocked[d])); // how much of each day is free
+  const totalRoom = sum(room);
 
   let pagesLeft = pages - read + (scheduled ? readToday : 0);
   const queue = scheduled ? [...doneToday, ...remaining] : remaining;
   const weights = queue.map(model.weight);
   const totalWeight = sum(weights);
   const byDay = {};
-  let next = 0, used = 0;
+  let reviewsLeft = reviews - reviewed + (scheduled ? reviewedToday : 0);
+  let next = 0, used = 0, roomLeft = totalRoom, roomUsed = 0;
   days.forEach((date, i) => {
-    const share = Math.ceil(pagesLeft / (days.length - i));
+    const last = i === days.length - 1;
+    const part = n => (last ? n : Math.max(0, Math.min(n, Math.ceil(n * room[i] / roomLeft - 1e-9))));
+    const share = part(pagesLeft);
     pagesLeft -= share;
+    // Today there is no more to review than what has been solved before today.
+    const reviewShare = i === 0 && scheduled ? Math.min(part(reviewsLeft), reviewable.length + reviewedToday) : part(reviewsLeft);
+    reviewsLeft -= reviewShare;
+    roomLeft -= room[i];
+    roomUsed += room[i];
     // An exercise belongs to the day in which its midpoint falls.
-    const limit = totalWeight * (i + 1) / days.length + 1e-9;
+    const limit = totalWeight * roomUsed / totalRoom + 1e-9;
     const exercises = [];
-    while (next < queue.length && (i === days.length - 1 || used + weights[next] / 2 <= limit)) {
+    while (next < queue.length && (last || used + weights[next] / 2 <= limit)) {
       used += weights[next];
       exercises.push(queue[next++]);
     }
     const minutes = exercises.map(model.predict);
     byDay[date] = {
       pages: share,
+      reviews: reviewShare,
       exercises,
       minutes: exercises.length && minutes.every(m => m != null) ? sum(minutes) : null,
     };
   });
 
   const first = byDay[days[0]];
-  const workLeft = pages - read > 0 || remaining.length > 0;
+  const workLeft = pages - read > 0 || remaining.length > 0 || reviews - reviewed > 0;
+  const reviewsQuota = scheduled ? first.reviews : 0;
   return {
     exam,
     days,
+    // The study days counted by how much of each is free: 9.5 when one of ten is blocked for half.
+    daysFree: totalRoom,
     byDay,
     model,
     problem: !exam ? 'no-exam' : !days.length && workLeft ? 'no-days' : null,
-    perDay: first ? { pages: first.pages, exercises: first.exercises.length, minutes: first.minutes } : null,
+    perDay: first ? { pages: first.pages, exercises: first.exercises.length, reviews: first.reviews, minutes: first.minutes } : null,
     today: {
       scheduled,
       pagesQuota: scheduled ? first.pages : 0,
@@ -164,12 +260,15 @@ export function computePlan(course, cs, state, today) {
       exercisesDone: doneToday.length,
       next: scheduled ? first.exercises.filter(ex => !cs.exercises[ex.id]?.done) : [],
       reading: scheduled ? nextPages(course, cs, first.pages - readToday) : [],
+      reviewsQuota,
+      reviewsDone: reviewedToday,
+      review: pickReviews(reviewable, reviewsQuota - reviewedToday, cs.reviewSmart, today),
     },
-    totals: { pages, read, exercises: total, done, unsolved, minutesLogged, minutesLeft },
+    totals: { pages, read, exercises: total, done, unsolved, minutesLogged, minutesLeft, reviews, reviewed },
   };
 }
 
-/** What was actually done, per day: { date: { pages, exercises, minutes, reviews } }. */
+/** What was actually done, per day: { date: { pages, exercises, minutes, reviews } }. Work without a date is left out. */
 export function activity(course, cs) {
   const out = {};
   const at = date => out[date] ??= { pages: 0, exercises: 0, minutes: 0, reviews: 0 };
@@ -177,11 +276,11 @@ export function activity(course, cs) {
     for (const e of cs.reading[ch.id] || []) at(e.date).pages += e.pages;
     for (const ex of ch.exercises) {
       const st = cs.exercises[ex.id];
-      if (st?.done) {
+      if (st?.done?.date) {
         at(st.done.date).exercises++;
         at(st.done.date).minutes += st.done.minutes || 0;
       }
-      for (const r of st?.reviews || []) at(r.date).reviews++;
+      for (const r of st?.reviews || []) if (r.date) at(r.date).reviews++;
     }
   }
   return out;

@@ -71,9 +71,10 @@ export function materialBox(course) {
       h('p', {},
         n ? `${n} ${n === 1 ? 'file is' : 'files are'} in ` : 'Put the files in ',
         h('code', {}, course.meta.materialFolder),
-        n ? '. Add more there, or ' : ', or ',
-        h('button', { disabled: busy, onclick: () => picker.click() }, 'upload files'),
-        picker),
+        n ? '. Add more there, or upload them here.' : ', or upload them here.'),
+      // On a line of its own: the folder is a long path, and after it the button would
+      // land wherever the line happens to break.
+      h('p', { class: 'upload' }, h('button', { disabled: busy, onclick: () => picker.click() }, 'Upload files'), picker),
       note && h('p', { class: isProblem ? 'problem' : 'muted' }, note),
     ].filter(Boolean));
   };

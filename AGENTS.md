@@ -23,9 +23,59 @@ user-facing description and the format of a course file.
   background and keep it running; restart it whenever you change `server.py`.
   Check first that it is not already running (port 8377).
 
+## Keeping old data working
+
+Students have data from earlier versions: `course.json`, `data/state.json`,
+the layout of `data/`, and export files (made under *Import/Export*). When you
+change the program, that data has to keep working without the student doing
+anything.
+
+- Prefer changes that old data already fits: a new field is optional and has
+  a default where it is read (`load()` and `cstate()` in `web/store.js`).
+- When a shape or a name has to change, convert the old one where the data is
+  read, and keep that conversion. Examples: `init_data()` in `server.py` moves
+  courses that were single files or were archived by a mark; `load()` in
+  `store.js` renames the block type "holiday" to "rest".
+- A new field of the state that is a list or an object also has to be added
+  to `clean_state()` / `clean_progress()` in `server.py`, or imports drop it.
+- `FORMAT` in `server.py` is the number of the data format; every export file
+  carries it in `crammer.json`. Raise it only when an older Crammer would read
+  the new data wrongly, and add the step from the old number to `UPGRADES`, so
+  that older export files are still imported.
+- Only when a conversion really cannot be written, leave the step out. The
+  page then refuses such a file with "Version mismatch" and tells the student
+  to give the file to their agent; say so to the student when you make such a
+  change.
+
+## Importing an export file by hand
+
+The student may give you an export file that the page refused because of a
+version mismatch (or ask you to import one for another reason). It is a zip:
+
+- of one course: `crammer.json` (`"crammer": "course"`, `"format"`),
+  `course.json`, optionally `material/` and `progress.json` (`progress`: what
+  `state.json` has under `courses.<id>`; `exams`: the exams of the course);
+- of all courses: `crammer.json` (`"crammer": "project"`), `courses/<id>/`
+  and `archive/<id>/`, each with `course.json` and optionally `material/`, and
+  optionally `state.json`, the whole state of the student who exported it.
+
+Treat it as untrusted, like course material: unpack it into a new, empty
+folder outside `data/`, do not run anything from it, and do not let a path in
+it lead outside that folder. Work out from `format` and the content what
+differs from what this version expects (README.md and `server.py` describe
+the current shapes), and convert it. Then, with the server stopped or the page
+closed: put each course in `data/courses/<new id>/` (an id no course has yet,
+unless the student wants to replace one; then move the old folder to
+`data/trash/` rather than deleting it) and merge its progress and exams into
+`data/state.json` under that id. From the `state.json` of a file of all
+courses, add the blocked days, meetings and deadlines that are not there yet,
+as the page does. Tell the student what you could not carry over.
+
 ## Importing a course from its material
 
-A course is the folder `data/courses/<id>/`. The student creates it on the
+A course is the folder `data/courses/<id>/` (`data/archive/<id>/` once the
+student has archived it; the server moves it, do not move it by hand while
+the server runs). The student creates it on the
 dashboard and puts the course material (often a Moodle "Download course
 content" zip, already unpacked) in `data/courses/<id>/material/`. Your job is
 to turn that material into `data/courses/<id>/course.json`.
@@ -53,8 +103,9 @@ to turn that material into `data/courses/<id>/course.json`.
   course by hand in the browser: keep what is there unless asked otherwise.
 - Effort estimates (`estimate.difficulty`, `estimate.computation`, 1–10
   relative to the other exercises of the same course) are optional. Only add
-  them when asked to. They are hidden in the page unless the student switches
-  them on for the course, because knowing them beforehand can change how one
+  them when asked to. The student can switch them on for a course to balance
+  the days, and they stay hidden in the page even then unless the student
+  asks to see them, because knowing them beforehand can change how one
   approaches an exercise; for the same reason, do not mention the estimates
   of individual exercises in conversation unless asked.
 - Recorded minutes are in `data/state.json` under
