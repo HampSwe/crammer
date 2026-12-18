@@ -173,7 +173,9 @@ export const tenth = x => (x > 0 ? Math.max(0.1, Math.round(x * 10) / 10) : 0);
  * before its next exam, minus globally blocked days. A day that is blocked
  * in part gets a share of the work in proportion to what is left of it. Work
  * already done today counts towards today's share instead of shrinking it, so
- * the target for the day stays put while you work through it.
+ * the target for the day stays put while you work through it. When more is
+ * done today than today asks for, the days after it share what is really
+ * left: all of them get a little less, and not the next day alone.
  *
  * Reviews (when the course asks for them) are spread the same way, but a day
  * never asks for more of them than there are solved exercises to review.
@@ -244,6 +246,10 @@ export function computePlan(course, cs, state, today) {
   const byDay = {};
   let reviewsLeft = reviews - reviewed + (scheduled ? reviewedToday : 0);
   let next = 0, used = 0, roomLeft = totalRoom, roomUsed = 0;
+  // The exercises are shared out by weight over the room of the days. After a today on which more
+  // was solved than it asks for, the rest is shared out anew from there: from this weight and room on.
+  let base = 0, baseRoom = 0;
+  const limitNow = () => base + (totalWeight - base) * (roomUsed - baseRoom) / (totalRoom - baseRoom);
   // Without rounding: how far into the queue a given weight reaches. 2.5 is half-way through the third exercise.
   let reached = 0, weighed = 0; // the exercises that lie wholly before the point asked for last, and their weight
   const reach = weight => {
@@ -256,15 +262,20 @@ export function computePlan(course, cs, state, today) {
     const part = n => (last ? n
       : whole ? Math.max(0, Math.min(n, Math.ceil(n * room[i] / roomLeft - 1e-9)))
       : Math.max(0, n * room[i] / roomLeft));
+    const isToday = i === 0 && scheduled;
     const share = part(pagesLeft);
     pagesLeft -= share;
     // Today there is no more to review than what has been solved before today.
-    const reviewShare = i === 0 && scheduled ? Math.min(part(reviewsLeft), reviewable.length + reviewedToday) : part(reviewsLeft);
+    const reviewShare = isToday ? Math.min(part(reviewsLeft), reviewable.length + reviewedToday) : part(reviewsLeft);
     reviewsLeft -= reviewShare;
+    if (isToday) { // no more is left for the coming days than is really left
+      pagesLeft = Math.min(pagesLeft, pages - read);
+      reviewsLeft = Math.min(reviewsLeft, reviews - reviewed);
+    }
     roomLeft -= room[i];
     roomUsed += room[i];
     if (!whole) {
-      const to = last ? queue.length : reach(totalWeight * roomUsed / totalRoom);
+      const to = last ? queue.length : reach(limitNow());
       const exercises = queue.slice(Math.floor(from + 1e-9), Math.ceil(to - 1e-9));
       // The time of an exercise counts for the part of it that lies in this day.
       const minutes = exercises.map((ex, k) => {
@@ -279,10 +290,15 @@ export function computePlan(course, cs, state, today) {
         minutes: to - from > 1e-9 && minutes.every(m => m != null) ? sum(minutes) : null,
       };
       from = to;
+      if (isToday && to < doneToday.length) {
+        from = doneToday.length;
+        base = sum(weights.slice(0, from));
+        baseRoom = roomUsed;
+      }
       return;
     }
     // An exercise belongs to the day in which its midpoint falls.
-    const limit = totalWeight * roomUsed / totalRoom + 1e-9;
+    const limit = limitNow() + 1e-9;
     const exercises = [];
     while (next < queue.length && (last || used + weights[next] / 2 <= limit)) {
       used += weights[next];
@@ -296,6 +312,11 @@ export function computePlan(course, cs, state, today) {
       count: exercises.length,
       minutes: exercises.length && minutes.every(m => m != null) ? sum(minutes) : null,
     };
+    if (isToday && next < doneToday.length) {
+      next = doneToday.length;
+      used = base = sum(weights.slice(0, next));
+      baseRoom = roomUsed;
+    }
   });
 
   const first = byDay[days[0]];
@@ -318,9 +339,11 @@ export function computePlan(course, cs, state, today) {
     const at = days.indexOf(date);
     if (at < 0) return null;
     const day = byDay[date];
-    // The unread pages that the days before it take; negative when more was read today than today asks for.
-    const before = sum(days.slice(0, at).map(d => byDay[d].pages)) - (scheduled ? readToday : 0);
-    const skip = Math.max(0, Math.floor(before + 1e-9));
+    // The unread pages that the days before it take: what is still open today, and the shares of the days between.
+    const before = scheduled
+      ? Math.max(0, first.pages - readToday) + sum(days.slice(1, at).map(d => byDay[d].pages))
+      : sum(days.slice(0, at).map(d => byDay[d].pages));
+    const skip = Math.floor(before + 1e-9);
     // What is reviewed today, or was solved or reviewed too shortly before that day, is left alone.
     const taken = new Set(todo.review.map(ex => ex.id));
     const candidates = underReviewed.filter(c => !taken.has(c.ex.id) && (!c.touched || diffDays(c.touched, date) >= REVIEW_GAP));

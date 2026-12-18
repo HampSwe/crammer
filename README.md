@@ -6,6 +6,10 @@ exercise should be reviewed.
 
 ![The page of a course in Crammer: its chapters with what to read and the exercises to solve, and the plan with the study days beside them](docs/screenshot.png)
 
+An example of a generated schedule:
+
+<img src="docs/schedule.png" width="640" alt="A schedule for one day: blocks for reading, exercises and reviewing per course, with lunch and dinner between them, and in each block what to read and which exercises to do">
+
 Crammer runs locally in the browser. The goal is that this tool should be dynamic: let your agent edit it however you like!
 
 The repository does not come with my own courses at EPFL, because I do not want to

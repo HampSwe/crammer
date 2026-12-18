@@ -251,9 +251,13 @@ function openSchedule(date, today, changed) {
   const newBlock = () => {
     const last = blocks.at(-1);
     // Two hours, from where the last block ends; late in the evening, as much as is left of the day.
-    const start = last && CLOCK.test(last.end) ? Math.min(minutesOf(last.end), 22 * 60) : 9 * 60;
-    const kind = courses.length ? 'read' : 'other';
-    return { start: clockOf(start), end: clockOf(Math.min(start + 120, 23 * 60 + 59)), kind, courseId: firstCourse(kind), title: '' };
+    const start = last && CLOCK.test(last.end) ? Math.min(minutesOf(last.end), 22 * 60) : 8 * 60;
+    // It is for work of the day that has no block yet; else for any work of the day.
+    const open = courses.flatMap(c => ['read', 'exercise', 'review'].filter(kind => work[c.id] && TAKES[kind](work[c.id])).map(kind => [kind, c.id]));
+    const covered = ([kind, cid]) => blocks.some(b => (b.kind === kind || (b.kind === 'study' && kind !== 'review'))
+      && (b.courseId === cid || (kind === 'review' && !b.courseId)));
+    const [kind, courseId] = open.find(pair => !covered(pair)) || open[0] || [courses.length ? 'read' : 'other', courses[0]?.id || ''];
+    return { start: clockOf(start), end: clockOf(Math.min(start + 120, 23 * 60 + 59)), kind, courseId, title: '' };
   };
   /** Start laying out: from the given blocks, with the meetings the calendar has for this day. */
   function begin(from) {
