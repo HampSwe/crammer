@@ -5,6 +5,8 @@ exercises of your courses automatically from your course material. It also has m
 the difficulty of the exercises into account and working out when each
 exercise should be reviewed. The goal is that this too should be dynamic: let your agent edit it however you like!
 
+![The page of a course in Crammer: its chapters with what to read and the exercises to solve, and the plan with the study days beside them](docs/screenshot.png)
+
 Crammer runs locally in the browser.
 
 The repository does not come with my own courses at EPFL, because I do not want to
