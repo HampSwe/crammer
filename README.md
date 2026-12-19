@@ -153,7 +153,9 @@ archived courses, which are left out otherwise. *Import course/courses* adds wha
 courses you have. Nothing is replaced: a course you already have comes in as
 a second one, and calendar entries are only added where there is none yet. A
 plain `course.json` works too. Use it to give a course to someone else, as a
-backup or to move to another computer.
+backup or to move to another computer. Importing is only for files that were
+exported from Crammer: the material of a course (lecture notes, exercise
+sheets, a zip from Moodle) is uploaded on the page of that course.
 
 An export file says which data format it has. A newer Crammer still reads the
 files of an older one. When a file cannot be read by the version you have,

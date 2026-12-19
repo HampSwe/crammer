@@ -83,6 +83,10 @@ export function renderTransfer(root, note = null) {
     h('p', {}, h('button', { disabled: note?.busy, onclick: () => picker.click() }, 'Import course/courses…'), picker),
     note && h('p', { class: note.problem ? 'problem' : 'muted' }, note.content),
     h('p', { class: 'muted' },
-      'Adds the course or courses from such a file next to the ones you have. Nothing is replaced: ',
-      'a course you already have comes in as a second one. A plain course.json works as well.')));
+      'This is for a file that was exported from Crammer: the .zip file that Export above makes, of one course or of all courses. ',
+      'It adds the course or courses from that file next to the ones you have. Nothing is replaced: ',
+      'a course you already have comes in as a second one. A plain course.json works as well.'),
+    h('p', { class: 'muted' },
+      'To upload the material of a course yourself, such as lecture notes, exercise sheets or a .zip file from Moodle, ',
+      'go to the page of that course instead: an empty course asks for it there, and a course that has chapters has it under Edit course.')));
 }
