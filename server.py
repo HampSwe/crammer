@@ -500,10 +500,48 @@ def add_course(archive, folder, prefix, with_material):
                           zipfile.ZIP_STORED if packed else zipfile.ZIP_DEFLATED)
 
 
+# An export file is packed lightly: large material (data files of hundreds of MB) would
+# otherwise take half a minute, for a file that is hardly smaller.
+PACKING = 1
+
+
+class Chunked:
+    """
+    Where an export file is written to: it goes to the browser while it is made, in
+    chunks (HTTP/1.1 chunked transfer), since its length is not known beforehand.
+    `start` is called before the first bytes go out, to send the headers; until
+    then, a failure can still be answered with an error.
+    """
+
+    def __init__(self, wfile, start, size=1 << 16):
+        self.wfile, self.start, self.size = wfile, start, size
+        self.waiting, self.started = bytearray(), False
+
+    def write(self, data):
+        self.waiting += data
+        if len(self.waiting) >= self.size:
+            self.flush()
+        return len(data)
+
+    def flush(self):
+        if not self.waiting:
+            return
+        if not self.started:
+            self.started = True
+            self.start()
+        self.wfile.write(b"%x\r\n" % len(self.waiting) + self.waiting + b"\r\n")
+        self.waiting = bytearray()
+
+    def end(self):
+        """The file is complete. Without this the browser takes the download as broken off."""
+        self.flush()
+        self.wfile.write(b"0\r\n\r\n")
+
+
 def export_course(out, folder, with_material, with_progress):
     """Write one course as an export file: course.json, material/ and progress.json."""
     cid = folder.name
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=PACKING, strict_timestamps=False) as archive:
         archive.writestr("crammer.json", json.dumps(stamp("course"), indent=1))
         add_course(archive, folder, "", with_material)
         if with_progress:
@@ -549,7 +587,7 @@ def export_all(out, with_material, with_progress, with_calendar, with_archive, w
     progress (per course, with the exams), the calendar (exams, blocked days,
     meetings and deadlines), the settings, or any of them together.
     """
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=PACKING, strict_timestamps=False) as archive:
         archive.writestr("crammer.json", json.dumps(stamp("project"), indent=1))
         if with_progress or with_calendar or with_settings:
             with LOCK:
@@ -1022,28 +1060,32 @@ class Handler(BaseHTTPRequestHandler):
         with_material = query.get("material", ["1"])[0] != "0"
         with_progress = query.get("progress", ["0"])[0] == "1"
         name = f"crammer-{folder.name if folder else 'all-courses'}-{date.today().isoformat()}.zip"
-        with tempfile.TemporaryFile() as out:
-            try:
-                if folder:
-                    export_course(out, folder, with_material, with_progress)
-                else:
-                    export_all(out, with_material, with_progress,
-                               query.get("calendar", ["0"])[0] == "1", query.get("archive", ["0"])[0] == "1",
-                               query.get("settings", ["0"])[0] == "1")
-            except (OSError, ValueError) as e:
-                return self.fail(500, f"Could not make the export: {e}")
-            size = out.tell()
-            out.seek(0)
+
+        def start():
             self.send_response(200)
             self.send_header("Content-Type", "application/zip")
-            self.send_header("Content-Length", str(size))
+            self.send_header("Transfer-Encoding", "chunked")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(name)}")
             self.end_headers()
-            try:
-                shutil.copyfileobj(out, self.wfile)
-            except OSError:
-                self.close_connection = True  # the browser stopped reading
+
+        # The file goes out while it is made: the browser shows the download at once, also
+        # when the material is large and takes a while to pack.
+        out = Chunked(self.wfile, start)
+        try:
+            if folder:
+                export_course(out, folder, with_material, with_progress)
+            else:
+                export_all(out, with_material, with_progress,
+                           query.get("calendar", ["0"])[0] == "1", query.get("archive", ["0"])[0] == "1",
+                           query.get("settings", ["0"])[0] == "1")
+            out.end()
+        except (OSError, ValueError) as e:
+            if not out.started:
+                return self.fail(500, f"Could not make the export: {e}")
+            # Part of it is sent already, or the browser stopped reading: break off, so
+            # that what arrived is not taken for a whole file.
+            self.close_connection = True
 
     def do_PUT(self):
         if not self.may_write():
