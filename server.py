@@ -523,6 +523,7 @@ def export_course(out, folder, with_material, with_progress):
 SETTINGS = {
     "roundPerDay": (True, lambda v: isinstance(v, bool)),
     "calendarWeeks": (None, lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 26),
+    "warnAfterExam": (True, lambda v: isinstance(v, bool)),  # the warning for a study day after the exam
 }
 
 

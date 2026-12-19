@@ -228,7 +228,8 @@ export function renderCourse(root, course) {
     pages.value = pagesRead(cs, ch);
     readAll.classList.toggle('none', unread <= 0);
     drawReadToday(ch);
-    left.textContent = unread > 0 ? `${unread} left` : 'all read';
+    left.textContent = unread > 0 ? `${unread} left` : ''; // nothing when all is read: the numbers say so
+    left.hidden = unread <= 0;
     left.className = unread > 0 ? 'muted' : 'met';
     const n = ch.exercises.filter(ex => cs.exercises[ex.id]?.done).length;
     solved.textContent = ch.exercises.length ? `${n} / ${ch.exercises.length} solved` : '';
@@ -413,9 +414,31 @@ export function renderCourse(root, course) {
     return h('dl', {}, items);
   }
 
+  // Asked when a day after the exam is picked as a study day. It can be switched off, here and in the settings.
+  function afterExam(date, exam, add) {
+    const dialog = h('dialog', {});
+    const quiet = h('input', { type: 'checkbox' });
+    dialog.append(h('div', { class: 'dialog-body' },
+      h('h2', {}, 'That day is after the exam'),
+      h('p', {}, `${D.long(date)} comes after the exam of ${course.name}, on ${D.long(exam)}. `,
+        'The plan divides the work over the study days before the exam, so nothing is planned on this day.'),
+      h('label', { class: 'dialog-check' }, quiet, 'Don’t show this again'),
+      h('p', { class: 'dialog-foot' },
+        h('button', { class: 'link', onclick: () => dialog.close() }, 'cancel'),
+        h('button', { onclick: () => {
+          if (quiet.checked) state.warnAfterExam = false; // saved with the day that is added
+          dialog.close();
+          add();
+        } }, 'Add it anyway'))));
+    dialog.addEventListener('close', () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function studyDays() {
     const picked = new Set(cs.studyDays);
     const examDates = new Set(state.exams.filter(e => e.courseId === course.id).map(e => e.date));
+    const lastExam = [...examDates].sort().at(-1);
     const what = block => (block.note ? `: ${block.note}` : block.type === 'other' ? '' : `: ${block.type}`);
     const cell = date => {
       const cls = ['day'];
@@ -443,8 +466,13 @@ export function renderCourse(root, course) {
         disabled: date < today || blocked || examDates.has(date),
         title,
         onclick: () => {
-          cs.studyDays = picked.has(date) ? cs.studyDays.filter(d => d !== date) : [...cs.studyDays, date].sort();
-          changed();
+          const toggle = () => {
+            cs.studyDays = picked.has(date) ? cs.studyDays.filter(d => d !== date) : [...cs.studyDays, date].sort();
+            changed();
+          };
+          // A day after the last exam of the course gets no work: say so before it is added.
+          if (!picked.has(date) && lastExam && date > lastExam && state.warnAfterExam !== false) afterExam(date, lastExam, toggle);
+          else toggle();
         },
       }, split && picked.has(date)
         // The number changes colour where the shading ends, so that it reads on both parts.

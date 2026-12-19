@@ -289,6 +289,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.25); }
 .fields { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
 .fields input[type="text"] { flex: 1; min-width: 120px; }
 .dialog-foot { margin: 16px 0 0; text-align: right; }
+.dialog-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 /* The popup in which a day is laid out: one line per block. */
 .sched-dialog { width: min(620px, calc(100vw - 32px)); }
 .sched-dialog h2 .when { margin-left: 12px; font-weight: 400; }

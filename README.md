@@ -163,7 +163,9 @@ to your coding agent and ask it to import it.
 **Settings.** The cog in the top right corner opens the settings. *Round the
 number of pages and exercises per day* is on by default: every day asks for a
 whole number of pages, exercises and reviews. Switch it off to see the exact
-share of each day to one decimal, 4.6 pages for instance.
+share of each day to one decimal, 4.6 pages for instance. *Warn when I pick a
+study day after the exam* is on by default too: such a day gets no work, and
+the page says so before it adds the day.
 
 *About* in the top right corner explains Crammer again, and the moon
 switches between a light and a dark page.
