@@ -251,7 +251,8 @@ def render(schedule):
             what = f'<div class="what">{KINDS[kind]}{of}</div>{items(block)}'
         else:
             title = esc(block.get("title", ""))
-            label = KINDS.get(kind, "")
+            own = block.get("label") if kind == "other" else ""  # a category of the student's own
+            label = esc(own) if isinstance(own, str) and own else KINDS.get(kind, "")
             what = f'<div class="what plain">{label}{" · " if label and title else ""}{title or ("" if label else "Other")}</div>'
         rows.append(f'<tr><td class="time">{esc(block["start"])}–{esc(block["end"])}</td><td>{what}</td></tr>')
 

@@ -481,7 +481,7 @@ test('the work of a day by name: today what is open, a coming day what follows i
   assert.equal(later.workOn(TODAY), null);
   assert.deepEqual(names(later.workOn('2026-12-19')), { reading: [['a', 1, 10], ['b', 1, 5]], exercises: ['A.1', 'A.2', 'A.3'], reviews: [] });
 
-  // Without rounding, the page and the exercise a day ends in are in the next day as well.
+  // Without rounding, the exercise a day ends in is in the next day as well. The pages are rounded: 33.3 a day ends at 33, then at 67.
   const exact = computePlan(course(10, 100), cstate(days), { ...state('2026-12-22'), roundPerDay: false }, TODAY);
   assert.deepEqual(names(exact.workOn('2026-12-19')), { reading: [['ch1', 34, 67]], exercises: ['1.4', '1.5', '1.6', '1.7'], reviews: [] });
 });
@@ -528,7 +528,7 @@ test('more done today than today asks for lowers every coming day, not the next 
   assert.equal(exact.today.pagesQuota, 9);
   assert.ok(many.slice(1).every(d => exact.byDay[d].pages === 7.9));
   assert.deepEqual(exact.workOn(many[1]).reading.map(r => [r.from, r.to]), [[28, 35]]);
-  assert.deepEqual(exact.workOn(many[2]).reading.map(r => [r.from, r.to]), [[35, 43]]);
+  assert.deepEqual(exact.workOn(many[2]).reading.map(r => [r.from, r.to]), [[36, 43]]);
   // Five exercises are left for sixteen days: 0.3 a day, the first of them tomorrow.
   assert.ok(many.slice(1).every(d => exact.byDay[d].count === 0.3));
   assert.deepEqual(exact.workOn(many[1]).exercises.map(e => e.id), ['e4']);
@@ -550,4 +550,29 @@ test('the reviews of a coming day leave out what is reviewed today or was solved
   // The one solved today can be reviewed again from the day after tomorrow.
   assert.ok(!labels(plan.workOn('2026-12-19')).includes('1.6'));
   assert.ok(labels(plan.workOn('2026-12-20')).length === 2);
+});
+
+test('the work of a day, for its schedule, has whole pages, also when the plan shows the exact share', () => {
+  const days = Array.from({ length: 16 }, (_, i) => addDays(TODAY, i));
+  const plan = computePlan(course(0, 66), cstate(days), { ...state(addDays(TODAY, 16)), roundPerDay: false }, TODAY);
+  // The plan keeps the exact share: 66 pages over 16 days.
+  assert.equal(plan.perDay.pages, 4.1);
+  assert.equal(plan.today.pagesQuota, 4.1);
+  // The schedule of a day rounds it: 4.1 pages is 4, not 5.
+  const ranges = days.map(d => plan.workOn(d).reading.map(r => [r.from, r.to]));
+  assert.deepEqual(ranges[0], [[1, 4]]);
+  assert.deepEqual(ranges[1], [[5, 8]]);
+  // One day starts where the day before it ends, and together they are all the pages.
+  const flat = ranges.map(r => r[0]);
+  flat.forEach(([from, to], i) => {
+    assert.equal(from, i ? flat[i - 1][1] + 1 : 1);
+    assert.ok([4, 5].includes(to - from + 1));
+  });
+  assert.equal(flat.at(-1)[1], 66);
+  // With two of today's pages read, two are left for today's schedule.
+  const cs = cstate(days);
+  setPagesRead(cs, course(0, 66).chapters[0], 2, TODAY);
+  const begun = computePlan(course(0, 66), cs, { ...state(addDays(TODAY, 16)), roundPerDay: false }, TODAY);
+  assert.deepEqual(begun.workOn(TODAY).reading.map(r => [r.from, r.to]), [[3, 4]]);
+  assert.deepEqual(begun.workOn(days[1]).reading.map(r => [r.from, r.to]), [[5, 8]]);
 });

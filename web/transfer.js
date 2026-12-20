@@ -76,7 +76,7 @@ export function renderTransfer(root, note = null) {
       'Saves one course, or all of them, as a zip file with the chapters and exercises. All courses leaves out the archived ones unless you tick the archive. ',
       'Tick what else goes in: the files in the material folders, and your progress, which is your study days, exams, ',
       'solved exercises and reviews. With all courses, the full calendar adds your blocked days, meetings and deadlines, ',
-      'and your settings are what you chose under the cog and for the calendar; on import they replace the ones there. ',
+      'and your settings are what you chose under the cog and for the calendar, and the categories you added for a schedule; on import they replace the ones there. ',
       'Use it to give courses to someone else, as a backup, or to move to another computer.'),
 
     h('h3', {}, 'Import'),

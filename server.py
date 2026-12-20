@@ -390,8 +390,12 @@ def clean_schedule(given, day):
             block["courseId"] = text(b.get("courseId"))  # a review block without one is for all courses
             if b["kind"] != "review" and not block["courseId"]:
                 raise ValueError("a block for reading or for exercises needs a course")
-        elif text(b.get("title")):
-            block["title"] = text(b.get("title"))
+        else:
+            if text(b.get("title")):
+                block["title"] = text(b.get("title"))
+            # A category of the student's own: a block of the kind "other" that has a name.
+            if b["kind"] == "other" and text(b.get("label"), 40):
+                block["label"] = text(b.get("label"), 40)
         blocks.append(block)
     blocks.sort(key=lambda b: (b["start"], b["end"]))
 
@@ -562,6 +566,8 @@ SETTINGS = {
     "roundPerDay": (True, lambda v: isinstance(v, bool)),
     "calendarWeeks": (None, lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 26),
     "warnAfterExam": (True, lambda v: isinstance(v, bool)),  # the warning for a study day after the exam
+    # The categories the student added for the blocks of a schedule.
+    "scheduleKinds": (None, lambda v: isinstance(v, list) and 0 < len(v) <= 100 and all(isinstance(k, str) and 0 < len(k) <= 40 for k in v)),
 }
 
 

@@ -374,9 +374,14 @@ export function computePlan(course, cs, state, today) {
    * What the plan asks for on `date`, by name: { reading, exercises, reviews },
    * or null when it is not a study day. For today it is what is still open; for
    * a coming day it supposes that the days before it go as planned.
+   * This is what the schedule of a day is made of, and there the pages are whole
+   * and plainly rounded: a share of 4.1 pages is 4 and one of 4.6 is 5, also when
+   * the plan shows the exact share. A day starts at the page the day before it ends at.
    */
   const workOn = date => {
-    if (date === today) return scheduled ? { reading: todo.reading, exercises: todo.next, reviews: todo.review } : null;
+    if (date === today) {
+      return scheduled ? { reading: nextPages(course, cs, Math.round(first.pages - readToday)), exercises: todo.next, reviews: todo.review } : null;
+    }
     const at = days.indexOf(date);
     if (at < 0) return null;
     const day = byDay[date];
@@ -384,12 +389,12 @@ export function computePlan(course, cs, state, today) {
     const before = scheduled
       ? Math.max(0, first.pages - readToday) + sum(days.slice(1, at).map(d => byDay[d].pages))
       : sum(days.slice(0, at).map(d => byDay[d].pages));
-    const skip = Math.floor(before + 1e-9);
+    const skip = Math.round(before);
     // What is reviewed today, or was solved or reviewed too shortly before that day, is left alone.
     const taken = new Set(todo.review.map(ex => ex.id));
     const candidates = underReviewed.filter(c => !taken.has(c.ex.id) && (!c.touched || diffDays(c.touched, date) >= REVIEW_GAP));
     return {
-      reading: nextPages(course, cs, Math.ceil(before + day.pages - 1e-9) - skip, skip),
+      reading: nextPages(course, cs, Math.round(before + day.pages) - skip, skip),
       exercises: day.exercises.filter(ex => !cs.exercises[ex.id]?.done),
       reviews: pickReviews(candidates, Math.ceil(day.reviews - 1e-9), cs.reviewSmart, date),
     };

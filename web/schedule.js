@@ -5,7 +5,7 @@
 // (tools/schedule.py, described in AGENTS.md).
 
 import { h, select } from './dom.js';
-import { store, cstate, unit, saveSchedule, removeSchedule, refreshSchedules } from './store.js';
+import { store, cstate, unit, save, saveSchedule, removeSchedule, refreshSchedules } from './store.js';
 import * as D from './dates.js';
 import { computePlan, pagesRead } from './plan.js';
 import { promptBox, materialHref } from './widgets.js';
@@ -18,6 +18,12 @@ const KINDS = [['read', 'Read'], ['exercise', 'Exercise'], ['review', 'Review'],
 // but they are not offered for a new block.
 const OLD_KINDS = [['study', 'Study']];
 const KIND_NAMES = Object.fromEntries([...KINDS, ...OLD_KINDS]);
+// A category of the student's own is a block of the kind "other" with the name as its `label`.
+// The names are kept in the state (`scheduleKinds`), so that they are offered for the next day too.
+const OWN = 'own:', ADD = 'add:';
+const ownKinds = () => (Array.isArray(store.state.scheduleKinds) ? store.state.scheduleKinds : []).filter(k => typeof k === 'string' && k.trim());
+/** What a block that is not for a course is called: its kind, or the student's own category. */
+const kindName = b => (b.kind === 'other' ? (typeof b.label === 'string' ? b.label : '') : KIND_NAMES[b.kind] || '');
 const forCourse = kind => kind === 'read' || kind === 'exercise' || kind === 'study' || kind === 'review';
 const needsCourse = kind => forCourse(kind) && kind !== 'review'; // a review block may be for all courses
 // How much of the work of a course a block of a kind takes.
@@ -114,8 +120,7 @@ function scheduleView(schedule) {
   const content = block => {
     const items = Array.isArray(block.items) ? block.items : [];
     if (!forCourse(block.kind)) {
-      const label = KIND_NAMES[block.kind] && block.kind !== 'other' ? KIND_NAMES[block.kind] : '';
-      return h('div', { class: 'what plain' }, [label, block.title].filter(Boolean).join(' · ') || 'Other');
+      return h('div', { class: 'what plain' }, [kindName(block), block.title].filter(Boolean).join(' · ') || 'Other');
     }
     const courses = [...new Set(items.map(it => it.courseId))];
     return [
@@ -184,8 +189,47 @@ addEventListener('focus', lookAgain);
 document.addEventListener('visibilitychange', lookAgain);
 setInterval(lookAgain, 5000);
 
+// ---- the notepad under the schedules: whatever the student wants to write down ----
+
+let notepadOpen = false; // it stays open when the dashboard is drawn anew
+
+function notepad() {
+  const el = h('div', { class: 'notepad' });
+  let later = null;
+  const keep = () => { clearTimeout(later); later = null; save(); };
+  function draw(focus) {
+    const text = typeof store.state.notes === 'string' ? store.state.notes : '';
+    const button = h('button', { 'aria-expanded': String(notepadOpen), onclick: () => { notepadOpen = !notepadOpen; if (later) keep(); draw(notepadOpen); } }, 'Notepad');
+    if (!notepadOpen) {
+      el.replaceChildren(button, ...(text.trim() ? [h('div', { class: 'notepad-text' }, text)] : []));
+      return;
+    }
+    const fit = () => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; };
+    const area = h('textarea', {
+      rows: 5, 'aria-label': 'Notepad', placeholder: 'Write whatever you want to keep at hand.',
+      // What is typed is stored as it is typed, a moment after the last key.
+      oninput: () => {
+        if (area.value) store.state.notes = area.value; else delete store.state.notes;
+        clearTimeout(later);
+        later = setTimeout(keep, 600);
+        fit();
+      },
+      onblur: () => { if (later) keep(); },
+    });
+    area.value = text;
+    el.replaceChildren(button, area, h('p', { class: 'notepad-foot' },
+      h('button', { onclick: () => { notepadOpen = false; if (later) keep(); draw(); } }, 'Done'),
+      h('span', { class: 'muted' }, 'Saved as you type.')));
+    requestAnimationFrame(fit);
+    if (focus) area.focus();
+  }
+  draw();
+  return el;
+}
+
 export function scheduleSection(today) {
   const el = h('section', { class: 'schedules' });
+  const notes = notepad(); // made once: drawing the schedules anew leaves what is being typed alone
   const tomorrow = D.addDays(today, 1);
   const get = date => store.schedules.find(s => s.date === date);
   // Today and tomorrow are always listed; a later day when it has a schedule.
@@ -223,7 +267,7 @@ export function scheduleSection(today) {
     h('button', { onclick: () => pickDay(today, draw) }, 'Create schedule'));
 
   function draw() {
-    el.replaceChildren(h('h2', {}, 'Schedule'), ...dates().map(day), anotherDay());
+    el.replaceChildren(h('h2', {}, 'Schedule'), ...dates().map(day), anotherDay(), notes);
   }
 
   current = { el, draw, pending: () => dates().some(date => get(date) && !get(date).made) };
@@ -286,7 +330,7 @@ function openSchedule(date, today, changed) {
   const outlineOf = (schedule, own) => (schedule?.blocks || [])
     .filter(b => CLOCK.test(b.start) && CLOCK.test(b.end) && KIND_NAMES[b.kind])
     .filter(b => (own || b.kind !== 'meeting') && (!forCourse(b.kind) || !b.courseId || courses.some(c => c.id === b.courseId)))
-    .map(b => ({ start: b.start, end: b.end, kind: b.kind, courseId: b.courseId || '', title: b.title || '' }));
+    .map(b => ({ start: b.start, end: b.end, kind: b.kind, courseId: b.courseId || '', title: b.title || '', label: kindName(b) && b.kind === 'other' ? kindName(b) : '' }));
   const meetings = store.state.events
     .filter(e => e.date === date && CLOCK.test(e.time || '') && e.kind !== 'deadline')
     .map(e => ({ start: e.time, end: clockOf(Math.min(minutesOf(e.time) + 60, 23 * 60 + 59)), kind: 'meeting', title: e.title || '' }));
@@ -351,13 +395,55 @@ function openSchedule(date, today, changed) {
 
   // The parts of the popup that change while the day is laid out. Only they are
   // redrawn: a field that is being typed in stays as it is.
-  const rowsEl = h('div', {}), notesEl = h('div', {}), problemEl = h('p', { class: 'problem', hidden: true });
+  const rowsEl = h('div', {}), notesEl = h('div', {}), ownEl = h('div', {}), problemEl = h('p', { class: 'problem', hidden: true });
   const createButton = h('button', { onclick: create }, 'Create schedule');
   const update = () => {
     notesEl.replaceChildren(...notes().map(text => h('p', { class: 'muted note' }, text)));
     createButton.disabled = !blocks.length || !blocks.every(valid);
   };
-  const drawRows = () => { rowsEl.replaceChildren(...blocks.map(blockRow)); update(); };
+  const drawRows = () => { rowsEl.replaceChildren(...blocks.map(blockRow)); drawOwn(); update(); };
+  // The student's own categories, each with a way to take it off the list. A block that has it keeps it.
+  function drawOwn() {
+    const own = ownKinds();
+    ownEl.replaceChildren(...(own.length ? [h('p', { class: 'muted note sched-own' }, 'Your own categories: ',
+      own.map((name, i) => [i > 0 && ', ', name, ' ', h('button', {
+        class: 'link', title: `Take “${name}” off the list`, 'aria-label': `Take ${name} off the list`,
+        onclick: () => {
+          const rest = ownKinds().filter(k => k !== name);
+          if (rest.length) store.state.scheduleKinds = rest; else delete store.state.scheduleKinds;
+          save();
+          drawRows();
+        },
+      }, '×')]))] : []));
+  }
+
+  /**
+   * Move a block one place up (-1) or down (1). The two blocks change places in the
+   * day as well: the one that goes up starts where the other one started, the other
+   * follows it, each as long as it was, with the same pause between them.
+   */
+  function move(b, by) {
+    const at = blocks.indexOf(b), to = at + by;
+    if (at < 0 || to < 0 || to >= blocks.length) return;
+    const [upper, lower] = by < 0 ? [blocks[to], b] : [b, blocks[to]];
+    const timed = x => CLOCK.test(x.start) && CLOCK.test(x.end) && x.end > x.start;
+    // Blocks without proper times, or not in the order of the day, only change places in the list.
+    if (timed(upper) && timed(lower) && upper.start <= lower.start) {
+      const END = 23 * 60 + 59, clamp = m => clockOf(Math.min(m, END));
+      const start = minutesOf(upper.start), pause = Math.max(0, minutesOf(lower.start) - minutesOf(upper.end));
+      const long = x => minutesOf(x.end) - minutesOf(x.start), [first, second] = [long(lower), long(upper)];
+      lower.start = clockOf(start);
+      lower.end = clamp(start + first);
+      upper.start = clamp(Math.min(start + first + pause, END - 1));
+      upper.end = clamp(start + first + pause + second);
+    }
+    blocks[at] = blocks[to];
+    blocks[to] = b;
+    drawRows();
+    // The same arrow of the block again, to move it further with the keyboard; at an end of the list, the other one.
+    const arrows = rowsEl.children[to].querySelectorAll('.move button');
+    (arrows[by < 0 ? 0 : 1].disabled ? arrows[by < 0 ? 1 : 0] : arrows[by < 0 ? 0 : 1]).focus();
+  }
 
   function blockRow(b) {
     const row = h('div', { class: 'sched-row' }), warn = h('p', { class: 'sched-warn', hidden: true });
@@ -374,9 +460,20 @@ function openSchedule(date, today, changed) {
     // After a block has become another kind, the field after it is another one.
     const fill = () => {
       const kinds = [...KINDS.filter(([k]) => courses.length || !forCourse(k)), ...OLD_KINDS.filter(([k]) => k === b.kind)];
-      const kind = select(kinds, b.kind, v => {
-        b.kind = v;
-        if (needsCourse(v) && !b.courseId) b.courseId = firstCourse(v);
+      if (b.naming) return name(kinds);
+      const mine = b.kind === 'other' && b.label ? b.label : '';
+      // The student's own categories, with the one this block has, should it be off the list.
+      const own = [...new Set([...ownKinds(), ...(mine ? [mine] : [])])];
+      const kind = select([...kinds, ...own.map(k => [OWN + k, k]), [ADD, 'Add your own…']], mine ? OWN + mine : b.kind, v => {
+        if (v === ADD) {
+          b.naming = true;
+          fill();
+          row.querySelector('input[type="text"]').focus();
+          return;
+        }
+        if (v.startsWith(OWN)) [b.kind, b.label] = ['other', v.slice(OWN.length)];
+        else [b.kind, b.label] = [v, ''];
+        if (needsCourse(b.kind) && !b.courseId) b.courseId = firstCourse(b.kind);
         fill();
         row.querySelector('select').focus();
         check();
@@ -389,8 +486,48 @@ function openSchedule(date, today, changed) {
               v => { b.courseId = v; check(); }, { class: 'wide', 'aria-label': 'Course' })
           : h('input', { type: 'text', class: 'wide', value: b.title, placeholder: b.kind === 'meeting' ? 'with whom, or about what' : 'note (optional)',
               oninput: e => { b.title = e.target.value.trim(); } }),
+        h('span', { class: 'move' },
+          h('button', { class: 'link', title: 'Move this block earlier', 'aria-label': 'Move this block earlier', disabled: blocks[0] === b, onclick: () => move(b, -1) }, '↑'),
+          h('button', { class: 'link', title: 'Move this block later', 'aria-label': 'Move this block later', disabled: blocks.at(-1) === b, onclick: () => move(b, 1) }, '↓')),
         h('button', { class: 'link', title: 'Remove this block', onclick: () => { blocks = blocks.filter(x => x !== b); drawRows(); } }, '×'));
     };
+    // In place of the list of categories: the field that asks for the name of a new one.
+    function name(kinds) {
+      let over = false;
+      const end = text => {
+        if (over) return; // leaving the field ends it too: only once
+        over = true;
+        b.naming = false;
+        const given = (text || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+        const same = x => x.toLowerCase() === given.toLowerCase();
+        const known = kinds.find(([, label]) => same(label));
+        if (known) [b.kind, b.label] = [known[0], ''];
+        else if (given) {
+          const have = ownKinds().find(same);
+          if (!have) {
+            store.state.scheduleKinds = [...ownKinds(), given];
+            save();
+          }
+          [b.kind, b.label] = ['other', have || given];
+        }
+        if (needsCourse(b.kind) && !b.courseId) b.courseId = firstCourse(b.kind);
+        const at = blocks.indexOf(b);
+        drawRows(); // the other blocks are offered the new category as well
+        rowsEl.children[at]?.querySelector('select')?.focus();
+      };
+      const field = h('input', {
+        type: 'text', class: 'wide', maxlength: 40, placeholder: 'name of your category', 'aria-label': 'Name of your category',
+        onkeydown: e => {
+          if (e.key === 'Enter') { e.preventDefault(); end(field.value); }
+          if (e.key === 'Escape') { e.preventDefault(); end(''); } // not the whole popup
+        },
+        onblur: () => end(field.value),
+      });
+      row.replaceChildren(
+        time('start'), h('span', { class: 'muted' }, '–'), time('end'), field,
+        h('button', { onclick: () => end(field.value) }, 'Add'),
+        h('button', { class: 'link', onmousedown: e => e.preventDefault(), onclick: () => end('') }, 'cancel'));
+    }
     fill();
     check();
     return h('div', { class: 'sched-block' }, row, warn);
@@ -403,7 +540,7 @@ function openSchedule(date, today, changed) {
       await saveSchedule(date, {
         difficulty,
         blocks: blocks.map(b => (forCourse(b.kind) ? { start: b.start, end: b.end, kind: b.kind, courseId: b.courseId }
-          : { start: b.start, end: b.end, kind: b.kind, title: b.title })),
+          : { start: b.start, end: b.end, kind: b.kind, title: b.title, ...(b.kind === 'other' && b.label ? { label: b.label } : {}) })),
         work,
       });
       step = 'saved';
@@ -432,7 +569,7 @@ function openSchedule(date, today, changed) {
       return;
     }
     if (step === 'ask') {
-      const what = b => [KIND_NAMES[b.kind] !== 'Other' && KIND_NAMES[b.kind], forCourse(b.kind) ? courseName(b.courseId) || (b.kind === 'review' && 'All courses') : b.title]
+      const what = b => [forCourse(b.kind) ? KIND_NAMES[b.kind] : kindName(b), forCourse(b.kind) ? courseName(b.courseId) || (b.kind === 'review' && 'All courses') : b.title]
         .filter(Boolean).join(' · ') || 'Other';
       dialog.replaceChildren(h('div', { class: 'dialog-body' },
         title(),
@@ -452,7 +589,7 @@ function openSchedule(date, today, changed) {
     dialog.replaceChildren(h('div', { class: 'dialog-body' },
       title(),
       h('p', { class: 'muted' },
-        'Say when you read and when you do exercises for which course, when you review, and what else is in the day. What to read, solve and review in each block is worked out from the plan of that day.'),
+        'Say when you read and when you do exercises for which course, when you review, and what else is in the day. The arrows move a block earlier or later in the day, and the last entry in the list of categories adds one of your own. What to read, solve and review in each block is worked out from the plan of that day.'),
       h('h3', {}, 'The plan of that day'),
       planned.length
         ? h('ul', { class: 'sched-plan' }, planned.map(c => h('li', {}, h('i', { class: 'dot', style: `background:${c.color}` }), c.name, h('span', { class: 'muted' }, ` ${amount(work[c.id])}`))))
@@ -460,6 +597,7 @@ function openSchedule(date, today, changed) {
       h('h3', {}, 'Blocks'),
       rowsEl,
       h('p', { class: 'sched-add' }, h('button', { onclick: () => { blocks.push(newBlock()); drawRows(); rowsEl.lastChild.querySelector('input').focus(); } }, 'Add block')),
+      ownEl,
       notesEl,
       h('label', { class: 'sched-check' },
         h('input', { type: 'checkbox', checked: difficulty, onchange: e => { difficulty = e.target.checked; } }),

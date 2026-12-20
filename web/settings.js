@@ -20,7 +20,8 @@ export function renderSettings(root) {
       'Round the number of pages and exercises per day'),
     h('p', { class: 'muted' },
       'With this on, every day asks for a whole number of pages, exercises and reviews. ',
-      'Switch it off to see the exact share of each day, to one decimal: 4.6 pages today, say, where it would otherwise be 5.'),
+      'Switch it off to see the exact share of each day, to one decimal: 4.6 pages today, say, where it would otherwise be 5. ',
+      'The schedule of a day always has whole pages: a share of 4.1 pages is 4 there, and one of 4.6 is 5.'),
     h('label', {},
       h('input', {
         type: 'checkbox',

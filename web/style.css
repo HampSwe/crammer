@@ -6,6 +6,7 @@
   --line: #dedad1;
   --soft: #f1eee7;
   --panel: #f4f4f2; /* behind the schedule of a day: a shade greyer than the page */
+  --note: #fbf6d9; /* the notepad: a little yellow */
   --problem: #a5361f;
   --met: #4b7a36;
 }
@@ -18,6 +19,7 @@
   --line: #34332f;
   --soft: #21201e;
   --panel: #1d1d1c;
+  --note: #2a2716;
   --problem: #e2836f;
   --met: #8fb878;
 }
@@ -145,6 +147,16 @@ table.todos tr.total td { color: var(--muted); font-size: 12px; opacity: 0.75; }
 .sched-head .link { font-size: 12px; }
 .sched-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 30px; }
 .sched-other h3 { margin: 0 6px 0 0; }
+/* The notepad under the schedules. */
+.notepad { max-width: 660px; margin-top: 30px; }
+.notepad-text { margin-top: 10px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--note); border-radius: 3px; }
+.notepad textarea {
+  display: block; width: 100%; margin-top: 10px; padding: 7px 9px; resize: vertical;
+  font: inherit; color: inherit; background: var(--note); border: 1px solid var(--line); border-radius: 3px;
+}
+.notepad textarea:focus { outline: none; border-color: var(--muted); }
+.notepad-foot { display: flex; align-items: baseline; gap: 14px; margin-top: 8px; }
+.notepad-foot .muted { font-size: 12px; }
 a.button { padding: 2px 9px; border: 1px solid var(--line); border-radius: 3px; text-decoration: none; }
 a.button:hover { background: var(--soft); }
 .sched-wait { max-width: 660px; margin-bottom: 10px; }
@@ -297,7 +309,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.25); }
 .sched-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .sched-row .wide { flex: 1; min-width: 0; }
 .sched-row.invalid input[type="time"] { border-bottom-color: var(--problem); }
+.sched-row .move { display: flex; gap: 6px; }
+.sched-row .move button { text-decoration: none; }
+.sched-row .move button:disabled { opacity: .3; }
 .sched-warn { margin: 0 0 5px; font-size: 12px; color: var(--problem); }
+.sched-own button { text-decoration: none; }
 .sched-outline { margin: 4px 0 12px; border-collapse: collapse; }
 .sched-outline td { padding: 2px 18px 2px 0; }
 .sched-add { margin: 8px 0 12px; }

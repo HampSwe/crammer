@@ -83,7 +83,8 @@ remaining days again the next morning.
 - *Schedule*: a day hour by hour, for today, tomorrow or any other day you
   pick. *Create schedule* opens a popup where you say when you read and when
   you do exercises for which course, when you review, and what else is in
-  the day (lunch, dinner, a break, a meeting). It offers the outline of your
+  the day (lunch, dinner, a break, a meeting, or a category you add
+  yourself). The arrows move a block earlier or later. It offers the outline of your
   previous day to start from, and warns when a block is for a course that
   has nothing planned on that day. It gives you a
   prompt, `schedule <date>`, for your coding agent, which then works out what
@@ -91,7 +92,8 @@ remaining days again the next morning.
   blocks get more, and with *Take the difficulty of the assigned work into
   account* ticked a block gets fewer of the hard exercises. The schedule
   shows up here by itself, with *Download PDF*; it never says how hard an
-  exercise is. What you have done since is struck out.
+  exercise is. What you have done since is struck out. *Notepad* below the
+  schedules is a place for whatever you want to write down.
 - *Calendar*: five weeks, or as many as you choose, starting with the current
   one; the arrows move it by a week. Coming days show the planned amount per course, past days what
   you did. Click a day to add an exam, to block the day (all of it or a
@@ -148,7 +150,8 @@ Tick *with the material* to put the files of the material folders in, and
 *with my progress* for what you recorded: study days, exams, solved exercises
 and reviews. With all courses there are three more: *with full calendar* adds
 your blocked days, meetings and deadlines, *with my settings* adds what you
-chose under *Settings* and for the calendar, and *with the archive* adds the
+chose under *Settings* and for the calendar and the categories you added for
+a schedule, and *with the archive* adds the
 archived courses, which are left out otherwise. *Import course/courses* adds what is in such a file next to the
 courses you have. Nothing is replaced: a course you already have comes in as
 a second one, and calendar entries are only added where there is none yet. A
@@ -165,7 +168,9 @@ to your coding agent and ask it to import it.
 **Settings.** The cog in the top right corner opens the settings. *Round the
 number of pages and exercises per day* is on by default: every day asks for a
 whole number of pages, exercises and reviews. Switch it off to see the exact
-share of each day to one decimal, 4.6 pages for instance. *Warn when I pick a
+share of each day to one decimal, 4.6 pages for instance. The schedule of a
+day always has whole pages: a share of 4.1 pages is 4 there, and one of 4.6
+is 5. *Warn when I pick a
 study day after the exam* is on by default too: such a day gets no work, and
 the page says so before it adds the day.
 
