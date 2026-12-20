@@ -84,7 +84,8 @@ remaining days again the next morning.
   pick. *Create schedule* opens a popup where you say when you read and when
   you do exercises for which course, when you review, and what else is in
   the day (lunch, dinner, a break, a meeting, or a category you add
-  yourself). The arrows move a block earlier or later. It offers the outline of your
+  yourself). Drag a block, or use its arrows, to move it earlier or later; a block
+  for a course has the colour of that course. It offers the outline of your
   previous day to start from, and warns when a block is for a course that
   has nothing planned on that day. It gives you a
   prompt, `schedule <date>`, for your coding agent, which then works out what
@@ -93,7 +94,8 @@ remaining days again the next morning.
   account* ticked a block gets fewer of the hard exercises. The schedule
   shows up here by itself, with *Download PDF*; it never says how hard an
   exercise is. What you have done since is struck out. *Notepad* below the
-  schedules is a place for whatever you want to write down.
+  schedules is a place for whatever you want to write down: drag its corner
+  to make it wider or narrower, and *hide* puts it away.
 - *Calendar*: five weeks, or as many as you choose, starting with the current
   one; the arrows move it by a week. Coming days show the planned amount per course, past days what
   you did. Click a day to add an exam, to block the day (all of it or a

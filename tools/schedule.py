@@ -100,6 +100,19 @@ def share_pages(reading, rooms):
     return out
 
 
+def named(data, cid):
+    """The name and the colour of a course, for a block of a course that has no work on the day: {} when it cannot be read."""
+    courses = (data / "courses").resolve()
+    folder = (courses / cid).resolve()
+    if folder.parent != courses:  # the id is a folder name, nothing else
+        return {}
+    try:
+        course = json.loads((folder / "course.json").read_text(encoding="utf-8-sig"))
+        return {key: course[key] for key in ("name", "color") if isinstance(course.get(key), str)}
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return {}
+
+
 def estimates(data, cid):
     """The effort of the exercises of a course that have an estimate: {exercise id: difficulty + computation}."""
     courses = (data / "courses").resolve()
@@ -201,14 +214,16 @@ def pages_text(r, unit):
     return f'{chapter}{", " if chapter else ""}{word} {pages}'
 
 
-def render(schedule):
+def render(schedule, known=None):
     """The schedule as a page of its own, to be printed. Everything that comes from the file is escaped."""
     esc = html.escape
     work = schedule.get("work") or {}
-    name = lambda cid: work.get(cid, {}).get("name", cid)
+    # A course without work on this day is not in `work`: `known` has its name and colour.
+    about = lambda cid: work.get(cid) or (known or {}).get(cid) or {}
+    name = lambda cid: about(cid).get("name", cid)
 
     def color(cid):
-        given = str(work.get(cid, {}).get("color", ""))
+        given = str(about(cid).get("color", ""))
         return given if re.fullmatch(r"#[0-9a-fA-F]{6}", given) else "#888888"
 
     course = lambda cid: f'<span class="dot" style="background:{color(cid)}"></span>{esc(name(cid))}'
@@ -278,7 +293,7 @@ def render(schedule):
         cells = "".join(f"<td>{text}</td>" if n else '<td class="no">–</td>' for n, text in zip(amounts, texts))
         totals.append(f"<tr><td>{course(cid)}</td>{cells}</tr>")
     overview = ('<h2>Overview</h2><table class="overview"><tr><th>Course</th><th>Read</th><th>Exercises</th><th>Reviews</th></tr>'
-                + "".join(totals) + "</table><h2>Hour by hour</h2>") if totals else ""
+                + "".join(totals) + "</table><h2>Timetable</h2>") if totals else ""
 
     day = schedule["date"]
     return f"""<!doctype html>
@@ -413,7 +428,9 @@ def main():
     if args.no_pdf:
         return
     pdf = target.with_suffix(".pdf")
-    problem = print_pdf(render(schedule), pdf)
+    known = {b["courseId"]: named(args.data, b["courseId"]) for b in schedule["blocks"]
+             if b.get("courseId") and b["courseId"] not in schedule["work"]}
+    problem = print_pdf(render(schedule, known), pdf)
     if problem:
         pdf.unlink(missing_ok=True)
         print(f"No PDF: {problem}. The schedule is on the page; the student can print it from there.")

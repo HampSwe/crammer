@@ -79,7 +79,33 @@ const amount = w => [
   w.reviews.length > 0 && count(w.reviews.length, 'review'),
 ].filter(Boolean).join(', ');
 
+// What is hidden on the page, and how wide the notepad is, belongs to this browser, like the dark page.
+const remembered = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const remember = (key, value) => {
+  try {
+    if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+  } catch { /* not remembered, then */ }
+};
+
 // ---- the schedule as it is shown ----
+
+// The work without a block can be hidden under a schedule. It is hidden for that day only, and a schedule
+// that is created (anew) shows it again. Kept as the list of the days where it is hidden.
+const LEFT_HIDDEN = 'scheduleLeftHidden';
+function leftHidden(date) {
+  try {
+    const days = JSON.parse(remembered(LEFT_HIDDEN) || '[]');
+    return Array.isArray(days) && days.includes(date);
+  } catch { return false; } // not a list: nothing is hidden
+}
+function hideLeft(date, hide) {
+  let days = [];
+  try { days = JSON.parse(remembered(LEFT_HIDDEN) || '[]'); } catch { /* start anew */ }
+  // Days that have no schedule any more are dropped on the way.
+  days = (Array.isArray(days) ? days : []).filter(d => d !== date && store.schedules.some(s => s.date === d));
+  if (hide) days.push(date);
+  remember(LEFT_HIDDEN, days.length ? JSON.stringify(days) : null);
+}
 
 /** Whether what a line of the schedule asks for has been done since. */
 function isDone(item, date) {
@@ -99,7 +125,8 @@ const NOTHING = {
   review: 'Nothing to review.',
 };
 
-function scheduleView(schedule) {
+/** `whole`: for printing, with nothing hidden and nothing to click that hides. */
+function scheduleView(schedule, whole = false) {
   const work = schedule.work || {};
   const nameOf = cid => work[cid]?.name || store.courses.find(c => c.id === cid)?.name || cid;
   const colorOf = cid => (COLOR.test(work[cid]?.color || '') ? work[cid].color : '#888888');
@@ -133,17 +160,25 @@ function scheduleView(schedule) {
         : courses.map(cid => [h('div', { class: 'sub' }, courseName(cid)), list(items.filter(it => it.courseId === cid))]))];
   };
   const left = made && Array.isArray(schedule.left) ? schedule.left : [];
-  return h('div', { class: 'sched-view' },
-    h('table', { class: 'today sched' }, h('tbody', {}, schedule.blocks.map(block => h('tr', {},
-      h('td', { class: 'time' }, `${block.start}–${block.end}`),
-      h('td', {}, content(block)))))),
-    left.length > 0 && h('div', { class: 'sched-left' },
-      h('h4', {}, 'Planned for this day, but without a block'),
-      left.map(rest => [h('div', { class: 'sub' }, courseName(rest.courseId)), list([
+  // What the day asks for that has no block: it can be hidden under this schedule.
+  const leftEl = h('div', { class: 'sched-left' });
+  const drawLeft = () => {
+    const hide = !whole && leftHidden(schedule.date);
+    leftEl.replaceChildren(
+      h('h4', {}, 'Planned for this day, but without a block',
+        !whole && h('button', { class: 'link', onclick: () => { hideLeft(schedule.date, !hide); drawLeft(); } }, hide ? 'show' : 'hide')),
+      ...(hide ? [] : left.flatMap(rest => [h('div', { class: 'sub' }, courseName(rest.courseId)), list([
         ...(rest.reading || []).map(r => ({ type: 'read', courseId: rest.courseId, ...r })),
         ...(rest.exercises || []).map(e => ({ type: 'exercise', courseId: rest.courseId, ...e })),
         ...(rest.reviews || []).map(e => ({ type: 'review', courseId: rest.courseId, ...e, title: [e.title, '(review)'].filter(Boolean).join(' ') })),
       ])])));
+  };
+  if (left.length) drawLeft();
+  return h('div', { class: 'sched-view' },
+    h('table', { class: 'today sched' }, h('tbody', {}, schedule.blocks.map(block => h('tr', {},
+      h('td', { class: 'time' }, `${block.start}–${block.end}`),
+      h('td', {}, content(block)))))),
+    left.length > 0 && leftEl);
 }
 
 /** How much the day asks for, as the PDF has it first: per course what to read, and how many exercises and reviews. */
@@ -157,14 +192,14 @@ function overview(schedule) {
       h('tbody', {}, rows.map(w => h('tr', {},
         h('td', {}, h('i', { class: 'dot', style: `background:${COLOR.test(w.color || '') ? w.color : '#888888'}` }), w.name),
         cell(pagesIn(w), pagesCount(w)), cell(w.exercises.length, String(w.exercises.length)), cell(w.reviews.length, String(w.reviews.length)))))),
-    h('h4', {}, 'Hour by hour'),
+    h('h4', {}, 'Timetable'),
   ];
 }
 
 /** Print one schedule: a copy of it is the only thing on the page while it is printed. */
 function printSchedule(schedule, title) {
   const head = h('div', { class: 'print-head' }, h('h1', {}, 'Schedule'), h('div', { class: 'muted' }, title));
-  const copy = h('div', { id: 'print' }, head, overview(schedule), scheduleView(schedule));
+  const copy = h('div', { id: 'print' }, head, overview(schedule), scheduleView(schedule, true));
   const done = () => {
     document.documentElement.classList.remove('printing');
     copy.remove();
@@ -197,11 +232,43 @@ function notepad() {
   const el = h('div', { class: 'notepad' });
   let later = null;
   const keep = () => { clearTimeout(later); later = null; save(); };
+  let width = parseInt(remembered('notepadWidth'), 10) || null; // as the student dragged it; else the width of the style sheet
+  let hidden = remembered('notepadHidden') === '1';
+  let watch = null;
+  /** Give the note, or the field it is typed in, the width it was dragged to, and keep the width it is dragged to next. */
+  const sized = (node, after) => {
+    if (width) node.style.width = `${width}px`;
+    watch?.disconnect();
+    // Dragging the corner writes the new width into the style of the element.
+    watch = new ResizeObserver(() => {
+      const dragged = parseInt(node.style.width, 10);
+      if (!dragged || dragged === width) return;
+      width = dragged;
+      remember('notepadWidth', String(width));
+      after?.();
+    });
+    watch.observe(node);
+    return node;
+  };
   function draw(focus) {
     const text = typeof store.state.notes === 'string' ? store.state.notes : '';
-    const button = h('button', { 'aria-expanded': String(notepadOpen), onclick: () => { notepadOpen = !notepadOpen; if (later) keep(); draw(notepadOpen); } }, 'Notepad');
+    const show = to => { hidden = to; remember('notepadHidden', hidden ? '1' : null); };
+    const button = h('button', {
+      'aria-expanded': String(notepadOpen),
+      onclick: () => {
+        notepadOpen = !notepadOpen;
+        if (notepadOpen) show(false); // writing in it brings it back
+        if (later) keep();
+        draw(notepadOpen);
+      },
+    }, 'Notepad');
     if (!notepadOpen) {
-      el.replaceChildren(button, ...(text.trim() ? [h('div', { class: 'notepad-text' }, text)] : []));
+      const has = !!text.trim();
+      watch?.disconnect();
+      el.replaceChildren(
+        h('div', { class: 'notepad-head' }, button,
+          has && h('button', { class: 'link', title: hidden ? 'Show what is on the notepad' : 'Hide what is on the notepad', onclick: () => { show(!hidden); draw(); } }, hidden ? 'show' : 'hide')),
+        ...(has && !hidden ? [sized(h('div', { class: 'notepad-text', title: 'Drag the corner to change the width' }, text))] : []));
       return;
     }
     const fit = () => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; };
@@ -217,9 +284,9 @@ function notepad() {
       onblur: () => { if (later) keep(); },
     });
     area.value = text;
-    el.replaceChildren(button, area, h('p', { class: 'notepad-foot' },
+    el.replaceChildren(h('div', { class: 'notepad-head' }, button), sized(area, fit), h('p', { class: 'notepad-foot' },
       h('button', { onclick: () => { notepadOpen = false; if (later) keep(); draw(); } }, 'Done'),
-      h('span', { class: 'muted' }, 'Saved as you type.')));
+      h('span', { class: 'muted' }, 'Saved as you type. Drag the corner to change the width.')));
     requestAnimationFrame(fit);
     if (focus) area.focus();
   }
@@ -251,7 +318,7 @@ export function scheduleSection(today) {
       h('h3', {}, name ? [name, h('span', { class: 'muted when' }, D.long(date))] : D.long(date)),
       schedule?.made && schedule.pdf && h('a', { class: 'button', href: `/schedule/${date}.pdf`, download: `schedule-${date}.pdf` }, 'Download PDF'),
       schedule?.made && h('button', { class: 'link', title: 'Print it from here, or save it as a PDF in the print dialog', onclick: () => printSchedule(schedule, D.long(date)) }, 'print'),
-      schedule ? [h('button', { class: 'link', onclick: open }, 'change'), remove] : h('button', { onclick: open }, 'Create schedule'));
+      schedule ? [h('button', { class: 'link', onclick: open }, 'edit'), remove] : h('button', { onclick: open }, 'Create schedule'));
     if (!schedule) return h('div', { class: 'sched-day' }, head, h('p', { class: 'muted' }, `No schedule for ${said(date, today)} yet.`));
     return h('div', { class: 'sched-day' }, head,
       !schedule.made && h('div', { class: 'sched-wait' },
@@ -302,7 +369,7 @@ function pickDay(today, changed) {
         h('h4', {}, `${D.monthName(m)} ${y}`),
         h('button', { title: 'One month later', onclick: step(1) }, '→')),
       monthGrid(y, m, cell));
-    chosen.replaceChildren(D.long(date), ...(has(date) ? [h('span', { class: 'muted' }, ' · has a schedule, which you can change')] : []));
+    chosen.replaceChildren(D.long(date), ...(has(date) ? [h('span', { class: 'muted' }, ' · has a schedule, which you can edit')] : []));
     if (focus) calendar.querySelector('.is-picked')?.focus();
   }
   draw();
@@ -422,9 +489,9 @@ function openSchedule(date, today, changed) {
    * day as well: the one that goes up starts where the other one started, the other
    * follows it, each as long as it was, with the same pause between them.
    */
-  function move(b, by) {
+  function shift(b, by) {
     const at = blocks.indexOf(b), to = at + by;
-    if (at < 0 || to < 0 || to >= blocks.length) return;
+    if (at < 0 || to < 0 || to >= blocks.length) return false;
     const [upper, lower] = by < 0 ? [blocks[to], b] : [b, blocks[to]];
     const timed = x => CLOCK.test(x.start) && CLOCK.test(x.end) && x.end > x.start;
     // Blocks without proper times, or not in the order of the day, only change places in the list.
@@ -439,17 +506,64 @@ function openSchedule(date, today, changed) {
     }
     blocks[at] = blocks[to];
     blocks[to] = b;
+    return true;
+  }
+  /** With an arrow: one place. */
+  function move(b, by) {
+    if (!shift(b, by)) return;
     drawRows();
     // The same arrow of the block again, to move it further with the keyboard; at an end of the list, the other one.
-    const arrows = rowsEl.children[to].querySelectorAll('.move button');
+    const arrows = rowsEl.children[blocks.indexOf(b)].querySelectorAll('.move button');
     (arrows[by < 0 ? 0 : 1].disabled ? arrows[by < 0 ? 1 : 0] : arrows[by < 0 ? 0 : 1]).focus();
+  }
+  /** By dragging: to the place `to` of the list, past the blocks between one after the other. */
+  function place(b, to) {
+    for (let at = blocks.indexOf(b); at !== to; at += Math.sign(to - at)) shift(b, Math.sign(to - at));
+    drawRows();
+  }
+  /** A block is dragged by its row, wherever that is not a field: a line shows where it would go. */
+  function drag(b, e) {
+    e.preventDefault(); // no text is selected on the way
+    const els = [...rowsEl.children], from = blocks.indexOf(b);
+    let to = from;
+    const mark = () => els.forEach((el, i) => {
+      el.classList.toggle('drop-before', i === to && to < from);
+      el.classList.toggle('drop-after', i === to && to > from);
+    });
+    const over = ev => {
+      // Its place: before the first block whose middle is below the pointer.
+      const slot = els.filter(el => { const r = el.getBoundingClientRect(); return ev.clientY >= r.top + r.height / 2; }).length;
+      to = slot > from ? slot - 1 : slot;
+      mark();
+    };
+    const end = ev => {
+      removeEventListener('pointermove', over);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      dialog.classList.remove('is-dragging');
+      els.forEach(el => el.classList.remove('dragging', 'drop-before', 'drop-after'));
+      if (ev.type === 'pointerup' && to !== from) place(b, to);
+    };
+    els[from].classList.add('dragging');
+    dialog.classList.add('is-dragging');
+    addEventListener('pointermove', over);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
   }
 
   function blockRow(b) {
-    const row = h('div', { class: 'sched-row' }), warn = h('p', { class: 'sched-warn', hidden: true });
+    const row = h('div', {
+      class: 'sched-row',
+      onpointerdown: e => { if (e.button === 0 && !e.target.closest('input, select, button')) drag(b, e); },
+    });
+    const warn = h('p', { class: 'sched-warn', hidden: true });
+    const grip = () => h('span', { class: 'grip', title: 'Drag to move this block', 'aria-hidden': 'true' }, '⋮⋮');
     // After any change of the block: whether it can be created, and whether it would stay empty.
     const check = () => {
       row.classList.toggle('invalid', !valid(b));
+      // A block for a course has the colour of that course.
+      const color = forCourse(b.kind) && courses.find(c => c.id === b.courseId)?.color;
+      if (color && COLOR.test(color)) row.style.setProperty('--course', color); else row.style.removeProperty('--course');
       const text = warning(b);
       warn.textContent = text || '';
       warn.hidden = !text;
@@ -479,7 +593,7 @@ function openSchedule(date, today, changed) {
         check();
       }, { 'aria-label': 'What' });
       row.replaceChildren(
-        time('start'), h('span', { class: 'muted' }, '–'), time('end'), kind,
+        grip(), time('start'), h('span', { class: 'muted' }, '–'), time('end'), kind,
         forCourse(b.kind)
           ? select([...(b.kind === 'review' ? [['', 'All courses']] : []), ...courses.map(c => [c.id, c.name])],
               b.kind === 'review' || courses.some(c => c.id === b.courseId) ? b.courseId : '',
@@ -524,7 +638,7 @@ function openSchedule(date, today, changed) {
         onblur: () => end(field.value),
       });
       row.replaceChildren(
-        time('start'), h('span', { class: 'muted' }, '–'), time('end'), field,
+        grip(), time('start'), h('span', { class: 'muted' }, '–'), time('end'), field,
         h('button', { onclick: () => end(field.value) }, 'Add'),
         h('button', { class: 'link', onmousedown: e => e.preventDefault(), onclick: () => end('') }, 'cancel'));
     }
@@ -543,6 +657,7 @@ function openSchedule(date, today, changed) {
           : { start: b.start, end: b.end, kind: b.kind, title: b.title, ...(b.kind === 'other' && b.label ? { label: b.label } : {}) })),
         work,
       });
+      hideLeft(date, false); // a schedule that is created shows all of it
       step = 'saved';
       changed(); // the dashboard behind the popup shows it at once
       draw();
@@ -589,7 +704,7 @@ function openSchedule(date, today, changed) {
     dialog.replaceChildren(h('div', { class: 'dialog-body' },
       title(),
       h('p', { class: 'muted' },
-        'Say when you read and when you do exercises for which course, when you review, and what else is in the day. The arrows move a block earlier or later in the day, and the last entry in the list of categories adds one of your own. What to read, solve and review in each block is worked out from the plan of that day.'),
+        'Say when you read and when you do exercises for which course, when you review, and what else is in the day. Drag a block, or use its arrows, to move it earlier or later in the day; the last entry in the list of categories adds one of your own. What to read, solve and review in each block is worked out from the plan of that day.'),
       h('h3', {}, 'The plan of that day'),
       planned.length
         ? h('ul', { class: 'sched-plan' }, planned.map(c => h('li', {}, h('i', { class: 'dot', style: `background:${c.color}` }), c.name, h('span', { class: 'muted' }, ` ${amount(work[c.id])}`))))
