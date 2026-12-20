@@ -271,15 +271,7 @@ def render(schedule, known=None):
             what = f'<div class="what plain">{label}{" · " if label and title else ""}{title or ("" if label else "Other")}</div>'
         rows.append(f'<tr><td class="time">{esc(block["start"])}–{esc(block["end"])}</td><td>{what}</td></tr>')
 
-    left = []
-    for rest in schedule.get("left") or []:
-        cid = rest["courseId"]
-        unit = work.get(cid, {}).get("unit")
-        lines = [line({"type": "read", "courseId": cid, **r}) for r in rest.get("reading", [])]
-        lines += [line({"type": "exercise", "courseId": cid, **e}) for e in rest.get("exercises", [])]
-        lines += [line({"type": "review", "courseId": cid, **e, "title": (e.get("title") or "") + " (review)"}) for e in rest.get("reviews", [])]
-        left.append(f'<div class="sub">{course(cid)}</div><ul>{"".join(lines)}</ul>')
-    left_html = f'<div class="left"><h2>Planned for this day, but without a block</h2>{"".join(left)}</div>' if left else ""
+    # The work of the day that has no block (`left`) is not printed: the page lists it under the schedule.
 
     # First of all, how much the day asks for: per course what to read, and how many exercises and reviews.
     totals = []
@@ -311,7 +303,6 @@ table.overview th {{ padding: 1mm 0 1.6mm; text-align: left; font-size: 9pt; fon
 table.overview td {{ padding: 1.8mm 0; width: 19%; }}
 table.overview td:first-child {{ width: 43%; }}
 table.overview .no {{ color: #999; }}
-.left {{ break-inside: avoid; }}
 table {{ width: 100%; border-collapse: collapse; border-bottom: 0.2mm solid #bbb; }}
 td {{ padding: 2.6mm 0; border-top: 0.2mm solid #bbb; vertical-align: top; }}
 td.time {{ width: 31mm; white-space: nowrap; font-variant-numeric: tabular-nums; color: #333; }}
@@ -331,7 +322,6 @@ a {{ color: inherit; text-decoration: none; }}
 <div class="head"><h1>Schedule</h1><div class="date">{esc(long_date(day))}</div></div>
 {overview}
 <table>{"".join(rows)}</table>
-{left_html}
 </body></html>
 """
 

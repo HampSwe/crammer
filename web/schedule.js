@@ -125,8 +125,8 @@ const NOTHING = {
   review: 'Nothing to review.',
 };
 
-/** `whole`: for printing, with nothing hidden and nothing to click that hides. */
-function scheduleView(schedule, whole = false) {
+/** `printed`: for printing, which has the blocks only, as the PDF has: not the work that has no block. */
+function scheduleView(schedule, printed = false) {
   const work = schedule.work || {};
   const nameOf = cid => work[cid]?.name || store.courses.find(c => c.id === cid)?.name || cid;
   const colorOf = cid => (COLOR.test(work[cid]?.color || '') ? work[cid].color : '#888888');
@@ -159,14 +159,14 @@ function scheduleView(schedule, whole = false) {
         // A review block for all courses: by course.
         : courses.map(cid => [h('div', { class: 'sub' }, courseName(cid)), list(items.filter(it => it.courseId === cid))]))];
   };
-  const left = made && Array.isArray(schedule.left) ? schedule.left : [];
+  const left = made && !printed && Array.isArray(schedule.left) ? schedule.left : [];
   // What the day asks for that has no block: it can be hidden under this schedule.
   const leftEl = h('div', { class: 'sched-left' });
   const drawLeft = () => {
-    const hide = !whole && leftHidden(schedule.date);
+    const hide = leftHidden(schedule.date);
     leftEl.replaceChildren(
       h('h4', {}, 'Planned for this day, but without a block',
-        !whole && h('button', { class: 'link', onclick: () => { hideLeft(schedule.date, !hide); drawLeft(); } }, hide ? 'show' : 'hide')),
+        h('button', { class: 'link', onclick: () => { hideLeft(schedule.date, !hide); drawLeft(); } }, hide ? 'show' : 'hide')),
       ...(hide ? [] : left.flatMap(rest => [h('div', { class: 'sub' }, courseName(rest.courseId)), list([
         ...(rest.reading || []).map(r => ({ type: 'read', courseId: rest.courseId, ...r })),
         ...(rest.exercises || []).map(e => ({ type: 'exercise', courseId: rest.courseId, ...e })),
