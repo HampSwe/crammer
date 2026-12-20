@@ -170,6 +170,7 @@ table.sched { border-bottom: 1px solid var(--line); }
   .sched-view table.sched { border-bottom: 0; }
   .sched-view table.sched tr:first-child td { border-top: 0; }
   .sched-view .sched-left { margin: 6px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .sched-view .sched-gaps { margin: 0; padding: 10px 0 8px; border-top: 1px solid var(--line); }
 }
 table.sched td.time { width: 130px; white-space: nowrap; }
 table.sched .what { font-weight: 600; }
@@ -186,6 +187,7 @@ table.sched .of { margin-left: 10px; }
 .sched-view li.done { color: var(--muted); text-decoration: line-through; }
 .sched-view .sub { margin-top: 5px; }
 .sched-left { margin-top: 14px; }
+.sched-gaps { font-size: 12px; }
 .sched-left h4 .link { margin-left: 14px; font-size: 12px; font-weight: 400; }
 /* Printing one schedule: a copy of it is all there is on the paper. */
 #print { display: none; }

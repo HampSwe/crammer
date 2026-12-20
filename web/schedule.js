@@ -118,6 +118,18 @@ function isDone(item, date) {
   return !!chapter && pagesRead(cs, chapter) >= item.to;
 }
 
+/** The time between the blocks of a day that no block has: [{ start, end, minutes }]. A minute or less is not a gap. */
+function gaps(blocks) {
+  const timed = blocks.filter(b => CLOCK.test(b.start) && CLOCK.test(b.end)).sort((a, b) => a.start.localeCompare(b.start));
+  const out = [];
+  let until = null; // where the blocks so far end; they may overlap
+  for (const b of timed) {
+    if (until !== null && minutesOf(b.start) - until > 1) out.push({ start: clockOf(until), end: b.start, minutes: minutesOf(b.start) - until });
+    until = Math.max(until ?? 0, minutesOf(b.end));
+  }
+  return out;
+}
+
 const NOTHING = {
   read: 'Nothing to read for this course on this day.',
   exercise: 'No exercises for this course on this day.',
@@ -174,11 +186,16 @@ function scheduleView(schedule, printed = false) {
       ])])));
   };
   if (left.length) drawLeft();
+  // Time between the blocks that is not laid out: said on the page, not on paper.
+  const open = printed ? [] : gaps(schedule.blocks);
   return h('div', { class: 'sched-view' },
     h('table', { class: 'today sched' }, h('tbody', {}, schedule.blocks.map(block => h('tr', {},
       h('td', { class: 'time' }, `${block.start}–${block.end}`),
       h('td', {}, content(block)))))),
-    left.length > 0 && leftEl);
+    left.length > 0 && leftEl,
+    open.length > 0 && h('p', { class: 'sched-gaps muted' },
+      open.length === 1 ? 'There is a gap between the blocks: ' : 'There are gaps between the blocks: ',
+      open.map(g => `${g.start}–${g.end} (${D.duration(g.minutes)})`).join(', '), '.'));
 }
 
 /** How much the day asks for, as the PDF has it first: per course what to read, and how many exercises and reviews. */
